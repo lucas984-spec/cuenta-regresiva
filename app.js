@@ -98,7 +98,9 @@ function makeStudio(host, onDrop) {
 function buildPanel(container, send) {
   container.replaceChildren($('#panelTpl').content.cloneNode(true));
   const k = n => $(`[data-k="${n}"]`, container);
-  let lastList = '', state = null;
+  let lastList = '', state = null, selecting = false;
+  const picked = new Set();
+  const redraw = () => { lastList = ''; api.render(state); };
   const go = tab => {
     for (const el of container.querySelectorAll('[data-tab]')) el.hidden = el.dataset.tab !== tab;
     for (const b of container.querySelectorAll('[data-go]')) b.setAttribute('aria-pressed', b.dataset.go === tab);
@@ -141,6 +143,15 @@ function buildPanel(container, send) {
     const b = e.target.closest('button[data-a]');
     if (!b) return;
     const a = b.dataset.a;
+    if (a.startsWith('sel') || a === 'pick') {
+      if (!state) return;
+      if (a === 'selmode') { selecting = !selecting; picked.clear(); }
+      else if (a === 'pick') picked.has(b.dataset.id) ? picked.delete(b.dataset.id) : picked.add(b.dataset.id);
+      else if (a === 'selall') state.list.filter(x => inList(state, x)).forEach(x => picked.add(x.id));
+      else picked.clear();
+      redraw(); return;
+    }
+    if (a === 'folder') picked.clear();
     if (a === 'help') showTour(MARK_STEPS);
     else if (a === 'share') share();
     else if (a === 'folder') send({ a, name: b.dataset.name });
@@ -176,7 +187,14 @@ function buildPanel(container, send) {
     if (to) send({ a: 'tolist', id: e.target.dataset.id, to });
     e.target.value = '';
   });
-  return {
+  k('moveto').addEventListener('change', e => {
+    let to = e.target.value;
+    e.target.value = '';
+    if (to === '+') to = prompt('Nombre de la lista nueva:')?.trim();
+    if (!to || !picked.size) return;
+    if (send({ a: 'tolist', ids: [...picked], to })) { selecting = false; picked.clear(); redraw(); }
+  });
+  const api = {
     status(t) { k('status').textContent = t; },
     render(s) {
       state = s;
@@ -202,7 +220,16 @@ function buildPanel(container, send) {
       k('gNext').textContent = s.gameIdx < 0 ? '▶ Mostrar el primer video' : 'Siguiente ⏭';
       k('gNext').disabled = s.gameIdx >= cands.filter(x => !x.bad).length - 1; k('gEnd').hidden = !s.game;
       k('offset').textContent = `Adelanto actual: ${String(s.offset).replace('.', ',')} s`;
-      const sig = JSON.stringify([s.list, s.current, s.midId, s.editId, s.lists, s.active]);
+      k('selmode').textContent = selecting ? '✖ Cancelar selección' : '☑️ Seleccionar varios';
+      k('selbar').hidden = !selecting;
+      const opts = [picked.size ? `Mover ${picked.size} a…` : 'Marcá temas para moverlos', ...listNames(s).filter(n => n !== s.active)];
+      const move = k('moveto');
+      if (move.dataset.sig !== opts.join('|')) {
+        move.dataset.sig = opts.join('|');
+        move.replaceChildren(new Option(opts[0], ''), ...opts.slice(1).map(n => new Option(n, n)), new Option('＋ Lista nueva', '+'));
+      }
+      move.disabled = !picked.size;
+      const sig = JSON.stringify([s.list, s.current, s.midId, s.editId, s.lists, s.active, selecting, [...picked]]);
       if (sig === lastList || dragging) return;
       lastList = sig;
       const row = (x, text, cls, actions) => {
@@ -234,6 +261,12 @@ function buildPanel(container, send) {
           if (label) b.setAttribute('aria-label', label);
           return b;
         };
+        if (selecting) {
+          const on = picked.has(x.id);
+          li.classList.toggle('sel', on);
+          li.append(btn('name', 'pick', `${on ? '☑️' : '⬜'} ${x.title}`));
+          return li;
+        }
         const folder = document.createElement('label'); folder.className = 'folder'; folder.textContent = '📁';
         const sel = document.createElement('select'); sel.dataset.id = x.id; sel.setAttribute('aria-label', 'Mover a otra lista');
         sel.append(new Option('Mover a…', ''), ...names.filter(n => n !== groupOf(x)).map(n => new Option(n, n)), new Option('＋ Lista nueva', '+'));
@@ -252,6 +285,7 @@ function buildPanel(container, send) {
         [['cand', 'Ajustar momento'], ['setmid', 'Elegir'], ['uncand', 'Sacar']])));
     }
   };
+  return api;
 }
 
 const groupOf = x => x.g || 'General';
@@ -510,7 +544,12 @@ function runScreen(viewRoom, plain = false) {
       }
       case 'folder': { const n = cleanName(c.name); st.active = listNames(st).includes(n) ? n : ''; break; }
       case 'newlist': { const n = cleanName(c.name); if (n) { register(n); st.active = n; } break; }
-      case 'tolist': { const n = cleanName(c.to); if (item(id) && n) { register(n); setGroup(item(id), n); } break; }
+      case 'tolist': {
+        const n = cleanName(c.to), ids = Array.isArray(c.ids) ? c.ids.slice(0, 1000) : [id];
+        const found = ids.map(x => item(x)).filter(Boolean);
+        if (n && found.length) { register(n); found.forEach(x => setGroup(x, n)); }
+        break;
+      }
       case 'renlist': {
         const n = cleanName(c.name), to = cleanName(c.to);
         if (!n || n === 'General' || !to) break;

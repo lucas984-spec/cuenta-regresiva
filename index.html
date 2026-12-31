@@ -132,7 +132,7 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 .add{display:flex;gap:8px}.add button{font-size:24px;padding:4px 18px}
 .panel,.box,.studio,ol{grid-template-columns:minmax(0,1fr)}
 .panel>*,.box>*,.studio>*,ol>li{min-width:0}
-#drawer,.panel{overflow-x:hidden}
+#drawer{overflow-x:hidden}.panel{overflow-x:clip}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chips button{min-height:40px;padding:6px 12px;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .chips button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#241a00;font-weight:700}
@@ -167,6 +167,9 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 #tour .box{max-width:420px;width:100%;text-align:center;margin:auto}
 #tour .icon{font-size:64px}
 #tour p{margin:0;font-size:18px;line-height:1.45}
+.selbar{position:sticky;bottom:0;z-index:2;background:var(--card);padding:8px 0;display:grid;gap:8px}
+.selbar select{font:inherit;color:inherit;background:#0f0e2b;border:2px solid var(--gold);border-radius:12px;padding:12px;width:100%}
+.songs li.sel{border-color:var(--gold);background:var(--line)}
 .songs li{display:flex;align-items:center;gap:6px;padding:4px}
 .songs li button{border:0;background:none;padding:8px;min-height:48px}
 .songs .grip{touch-action:none;cursor:grab;font-size:22px;color:var(--mut);flex:none;width:44px}
@@ -248,7 +251,12 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
     <div class="add"><textarea data-k="link" rows="2" placeholder="Pegá uno o varios links de YouTube" autocomplete="off"></textarea><button class="main" data-a="add" aria-label="Agregar">＋</button></div>
     <div class="chips" data-k="folders"></div>
     <div class="mut" data-k="folderHint"></div>
+    <button data-a="selmode" data-k="selmode">☑️ Seleccionar varios</button>
     <ol data-k="list" class="songs"></ol>
+    <div class="selbar" data-k="selbar" hidden>
+      <div class="row"><button data-a="selall">Marcar todos</button><button data-a="selnone">Desmarcar</button></div>
+      <select data-k="moveto" aria-label="Mover los marcados a"></select>
+    </div>
     <div class="row" data-k="folderTools" hidden><button data-a="renlist">✏️ Cambiar nombre</button><button data-a="dellist">🗑 Borrar lista</button></div>
     <div class="mut">Arrastrá ☰ para ordenar. Tocá un tema para que suene. ☆ lo suma a las 00.</div>
   </div>
@@ -290,6 +298,6 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="app.js?v=24"></script>
+<script src="app.js?v=25"></script>
 </body>
 </html>
