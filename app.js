@@ -397,6 +397,7 @@ function runScreen() {
     out.textContent = 'Verificando la clave…';
     try { await dancers.unlock(pin); } catch { out.textContent = 'Clave incorrecta, o no se pudo cargar. Probá de nuevo.'; return; }
     store.set('pin', pin);
+    rhythm.listen();
     st.started = true; $('#start').hidden = true; keepAwake(); publish();
   };
   $('#startBtn').focus();
@@ -406,6 +407,8 @@ function runScreen() {
   close.onclick = () => { $('#drawer').hidden = true; };
   $('#drawer').prepend(close);
   document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#drawer').hidden = true; });
+  rhythm.start();
+  $('#micBtn').onclick = rhythm.toggle;
   $('#gear').onclick = () => { $('#drawer').hidden = !$('#drawer').hidden; };
   $('#full').onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); };
 
@@ -442,10 +445,19 @@ function runScreen() {
     const party = t < celebrateUntil || (!rehearsal && left <= 0);
     const c = $('#count');
     c.className = party ? 'party' : left <= 10000 ? 'final' : '';
-    c.textContent = party ? '¡Feliz 2027!' : left <= 10000 ? Math.ceil(left / 1000) : fmtCount(left);
+    const value = party ? '¡Feliz 2027!' : left <= 10000 ? String(Math.ceil(left / 1000)) : fmtCount(left);
+    if (c.dataset.v !== value) {
+      c.dataset.v = value;
+      if (party) c.textContent = value;
+      else c.replaceChildren(...[...value].map(ch => { const d = document.createElement('span'); d.className = ch === ':' ? 's' : 'd'; d.textContent = ch; return d; }));
+    }
     $('#label').textContent = party ? '' : rehearsal ? 'ENSAYO' : 'Falta para el 2027';
     $('#clock').textContent = new Date(t).toLocaleTimeString('es-AR', { hour12: false, timeZone: 'America/Argentina/Buenos_Aires' }) + (clockSynced ? '' : ' (hora del equipo)');
-    $('#now').textContent = st.current && !st.paused ? '♪ ' + (item(st.current)?.title || '') : '';
+    const title = st.current && !st.paused ? item(st.current)?.title || '' : '';
+    const ticker = $('#ticker'), text = title ? `♪ Sonando: ${title} ♪` : '';
+    ticker.hidden = !text;
+    if (ticker.firstChild.textContent !== text) ticker.firstChild.textContent = text;
+    rhythm.playing(!!title);
     party ? fireworks.on() : fireworks.off();
     dancers.set(party ? 'all' : st.current && !st.paused && left > 10000 ? 'some' : '');
     scenes.set(!party && !!st.current && !st.paused && left > 10000);
@@ -534,19 +546,30 @@ const scenes = (() => {
 /* ---------- la familia bailando ---------- */
 const dancers = (() => {
   const TOTAL = 25, pics = {}, src = (n, p) => pics[`p${n}-${p}`];
-  let box, mode = '', until = 0, timer = 0, beat = 0;
-  function cast(count) {
-    const all = Array.from({ length: TOTAL }, (_, i) => i + 1).sort(() => Math.random() - 0.5).slice(0, count);
-    box.replaceChildren(...all.map(n => { const img = document.createElement('img'); img.alt = ''; img.dataset.n = n; img.src = src(n, 1); return img; }));
-    until = Date.now() + 16000;
+  let box, mode = '', timer = 0, spawner = 0, beat = 0;
+  const ZONES = [
+    ['bottom', 'left:27vw'], ['bottom', 'left:43vw'], ['bottom', 'left:59vw'],
+    ['left', ''], ['right', ''], ['top', 'left:3vw']
+  ];
+  const img = (n, p) => { const i = document.createElement('img'); i.alt = ''; i.dataset.n = n; i.src = src(n, p); return i; };
+  const shuffled = () => Array.from({ length: TOTAL }, (_, i) => i + 1).sort(() => Math.random() - 0.5);
+  function surprise() {
+    const busy = [...document.querySelectorAll('.pop')];
+    if (busy.length >= 4) return;
+    const used = busy.map(p => p.dataset.zone), free = ZONES.map((_, i) => i).filter(i => !used.includes(String(i)));
+    const z = free[Math.floor(Math.random() * free.length)], [side, pos] = ZONES[z];
+    const n = shuffled().find(n => !busy.some(p => p.firstChild.dataset.n == n));
+    const el = document.createElement('div');
+    el.className = `pop ${side}${Math.random() < 0.4 ? ' wave' : ''}`; el.style.cssText = pos; el.dataset.zone = z;
+    el.append(img(n, 2)); $('#screen').append(el);
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('in')));
+    setTimeout(() => { el.classList.remove('in'); setTimeout(() => el.remove(), 1000); }, 5000 + Math.random() * 3500);
   }
   function step() {
     beat++;
-    if (mode === 'some' && Date.now() > until) cast(5);
-    [...box.children].forEach((img, i) => {
-      const pose = beat % 2 ? 1 : 2 + Math.floor((beat / 2 + i) % 2);
-      img.src = src(img.dataset.n, pose);
-      img.style.transform = Math.floor(beat / 8 + i) % 2 ? 'scaleX(-1)' : '';
+    document.querySelectorAll('.pop img, #dancers img').forEach((el, i) => {
+      const wave = el.parentElement.classList.contains('wave');
+      el.src = src(el.dataset.n, wave ? 1 + (beat % 2) : 2 + Math.floor((beat / 2 + i) % 2));
     });
   }
   return {
@@ -564,10 +587,57 @@ const dancers = (() => {
       if (!box) { box = document.createElement('div'); box.id = 'dancers'; $('#screen').append(box); }
       box.className = mode;
       $('#screen').classList.toggle('fiesta', mode === 'all');
-      clearInterval(timer); box.replaceChildren();
-      if (mode) { cast(mode === 'all' ? TOTAL : 5); timer = setInterval(step, 480); }
+      clearInterval(timer); clearInterval(spawner); box.replaceChildren();
+      document.querySelectorAll('.pop').forEach(p => p.remove());
+      if (!mode) return;
+      timer = setInterval(step, 450);
+      if (mode === 'all') box.replaceChildren(...shuffled().map(n => img(n, 2)));
+      else { surprise(); spawner = setInterval(surprise, 1900); }
     }
   };
+})();
+
+/* ---------- fondo fluido y ritmo ---------- */
+const rhythm = (() => {
+  let analyser, data, stream, avg = 0, level = 0, playing = false, t = 0, last = 0;
+  async function toggle() {
+    const btn = $('#micBtn');
+    if (stream) { stream.getTracks().forEach(x => x.stop()); stream = analyser = null; btn.textContent = '🎤 Ritmo'; return; }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      const ctx = new AudioContext(); ctx.resume();
+      analyser = ctx.createAnalyser(); analyser.fftSize = 1024; analyser.smoothingTimeConstant = 0.5;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      data = new Uint8Array(analyser.frequencyBinCount);
+      btn.textContent = '🎤 Escuchando';
+    } catch { btn.textContent = '🎤 Sin micrófono'; stream = null; }
+  }
+  function loop(now) {
+    requestAnimationFrame(loop);
+    const dt = Math.min(50, now - last); last = now;
+    let hit = 0;
+    if (analyser) {
+      analyser.getByteFrequencyData(data);
+      let bass = 0; for (let i = 1; i < 10; i++) bass += data[i]; bass /= 9 * 255;
+      avg += (bass - avg) * 0.04;
+      hit = Math.max(0, Math.min(1, (bass - avg) * 6));
+    } else if (playing) hit = Math.pow(1 - (now % 500) / 500, 3) * 0.45; // sin micrófono: pulso suave a 120 BPM
+    level = Math.max(hit, level * Math.pow(0.99, dt));
+    t += dt * (0.6 + level * 2.5);
+    const root = $('#screen'), c = $('#bg'), g = c.getContext('2d');
+    root.style.setProperty('--beat', level.toFixed(3));
+    root.style.setProperty('--hue', Math.round(t / 40) % 360);
+    g.globalCompositeOperation = 'source-over'; g.fillStyle = '#0b0a1f'; g.fillRect(0, 0, 192, 108);
+    g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 6; i++) {
+      const x = 96 + Math.sin(t / (2300 + i * 370) + i * 2) * 95, y = 54 + Math.cos(t / (1900 + i * 290) + i) * 55;
+      const r = 48 + Math.sin(t / 1300 + i) * 12 + level * 30, hue = (i * 60 + t / 60) % 360;
+      const grad = g.createRadialGradient(x, y, 0, x, y, r);
+      grad.addColorStop(0, `hsla(${hue},95%,55%,${0.42 + level * 0.3})`); grad.addColorStop(1, `hsla(${hue},95%,55%,0)`);
+      g.fillStyle = grad; g.fillRect(0, 0, 192, 108);
+    }
+  }
+  return { start() { requestAnimationFrame(loop); }, toggle, listen() { if (!stream) toggle(); }, playing(v) { playing = v; } };
 })();
 
 /* ---------- control remoto ---------- */

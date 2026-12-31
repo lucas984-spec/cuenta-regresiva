@@ -80,7 +80,28 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 #dancers.all{flex-wrap:wrap}
 #dancers.all img{height:18vh;width:7.6%;min-width:0;margin-top:-2vh}
 .fiesta #pair,.fiesta #video{opacity:0}
-@media (max-width:700px){#up{display:none}#screen.lista #stage{padding-right:3vw}#dancers{left:0!important;right:0!important}#pair{display:none}}
+@media (max-width:700px){#ticker{right:3vw;top:64px}#up{display:none}#screen.lista #stage{padding-right:3vw}#dancers{left:0!important;right:0!important}#pair{display:none}}
+#bg{position:absolute;inset:0;width:100%;height:100%;z-index:0}
+#stage{pointer-events:none}
+#count{transform:scale(calc(1 + var(--beat,0) * .045));text-shadow:0 0 .12em hsl(var(--hue,260) 95% 60%),0 .04em 0 rgba(0,0,0,.35);white-space:nowrap}
+#count .d{display:inline-block;width:.64em;text-align:center}
+#count .s{display:inline-block;width:.32em;text-align:center;color:var(--gold)}
+#label,#clock{color:var(--ink);text-shadow:0 2px 8px #000}
+#ticker{position:absolute;z-index:3;top:12px;left:1.5vw;right:max(620px,39vw);overflow:hidden;white-space:nowrap;border-radius:99px;padding:1vh 0;font-size:4vmin;font-weight:800;background:linear-gradient(90deg,rgba(255,93,143,.75),rgba(120,80,255,.75),rgba(0,190,220,.75));background-size:200% 100%;animation:flow 6s ease-in-out infinite alternate}
+#ticker span{display:inline-block;padding-left:100%;animation:marquee 18s linear infinite;will-change:transform}
+@keyframes flow{to{background-position:100% 0}}
+@keyframes marquee{to{transform:translateX(-100%)}}
+.pop{position:absolute;z-index:2;height:26vh;pointer-events:none;transition:transform .9s cubic-bezier(.3,1.5,.5,1),opacity .5s;opacity:0}
+.pop img{height:100%;transform-origin:50% 100%;animation:dance 1.1s ease-in-out infinite alternate;scale:calc(1 + var(--beat,0) * .07);filter:drop-shadow(0 0 1.2vh rgba(255,255,255,.55))}
+.pop.wave img{animation:sway 1.8s ease-in-out infinite alternate}
+@keyframes dance{from{transform:translateY(0) rotate(-7deg)}to{transform:translateY(-3vh) rotate(7deg)}}
+@keyframes sway{from{transform:rotate(-9deg)}to{transform:rotate(9deg)}}
+.pop.bottom{bottom:0;transform:translateY(110%)}
+.pop.left{left:-1vw;bottom:30vh;rotate:14deg;transform:translateX(-120%)}
+.pop.right{right:-1vw;bottom:27vh;rotate:-14deg;transform:translateX(120%)}
+.pop.top{top:9vh;rotate:180deg;transform:translateY(160%)}
+.pop.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){#ticker span,.pop img{animation:none}#ticker span{padding-left:2vw}}
 </style>
 </head>
 <body>
@@ -94,19 +115,20 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 </section>
 
 <section id="screen" hidden>
+  <canvas id="bg" width="192" height="108"></canvas>
   <canvas id="fx"></canvas>
+  <div id="ticker" hidden><span></span></div>
   <div id="stage">
     <div id="label">Falta para el 2027</div>
     <div id="count">--:--:--</div>
     <div id="clock"></div>
-    <div id="now"></div>
   </div>
   <div id="boomFx" hidden></div>
   <div id="board" hidden><h2>¿Qué tema suena a las 00?</h2><div id="bars"></div><div class="vqr"><div id="voteQr"></div><div>Escaneá para votar</div></div></div>
   <aside id="up" hidden><h3>Vienen</h3><ol></ol></aside>
   <div id="video"><div id="yt"></div></div>
   <div id="pair"><div class="qrs"><div><div class="qr" id="guestQr"></div>Proponé y votá</div><div id="ctl" hidden><div class="qr" id="qr"></div>Control: <b id="room"></b></div></div><div id="net" class="mut">Conectando…</div></div>
-  <div id="corner"><button id="full">Pantalla completa</button><button id="showCtl">QR de control</button><button id="gear">Controles</button></div>
+  <div id="corner"><button id="full">Pantalla completa</button><button id="micBtn">🎤 Ritmo</button><button id="showCtl">QR de control</button><button id="gear">Controles</button></div>
   <div id="drawer" hidden></div>
   <div id="start"><h1>Cuenta regresiva 2027</h1><input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Clave" aria-label="Clave" style="max-width:260px;text-align:center;font-size:24px"><button class="main" id="startBtn">Empezar</button><p class="mut">Hace falta tocarlo una vez para que suene la música.</p></div>
 </section>
@@ -175,6 +197,6 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
