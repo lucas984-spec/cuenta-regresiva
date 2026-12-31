@@ -533,7 +533,7 @@ const scenes = (() => {
 
 /* ---------- la familia bailando ---------- */
 const dancers = (() => {
-  const TOTAL = 12, pics = {}, src = (n, p) => pics[`p${n}-${p}`];
+  const TOTAL = 25, pics = {}, src = (n, p) => pics[`p${n}-${p}`];
   let box, mode = '', until = 0, timer = 0, beat = 0;
   function cast(count) {
     const all = Array.from({ length: TOTAL }, (_, i) => i + 1).sort(() => Math.random() - 0.5).slice(0, count);
@@ -552,7 +552,7 @@ const dancers = (() => {
   return {
     // Los dibujos están cifrados: sin la clave correcta no se pueden leer.
     async unlock(pin) {
-      const buf = new Uint8Array(await (await fetch('personajes.bin')).arrayBuffer());
+      const buf = new Uint8Array(await (await fetch('personajes.bin?v=2')).arrayBuffer());
       const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveKey']);
       const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: buf.slice(0, 16), iterations: 600000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
       const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(16, 28) }, key, buf.slice(28));
