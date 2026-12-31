@@ -480,42 +480,87 @@ function runScreen() {
 
 /* ---------- fuegos artificiales ---------- */
 const fireworks = (() => {
-  let running = false, parts = [], frame = 0;
-  const G = 0.05;
-  function burst(W, H) {
-    const x = W * (0.08 + Math.random() * 0.84), y = H * (0.08 + Math.random() * 0.55), hue = Math.random() * 360;
-    for (let i = 0; i < 90; i++) {
-      const a = i / 90 * 6.283, v = (i % 3 ? 7 : 4) * (0.7 + Math.random() * 0.4) * H / 900;
-      parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, hue, life: 80, max: 80, size: 6 });
+  // Profundidad: cada cosa tiene una distancia z; lo cercano es más grande, rápido y pasa por delante del cartel.
+  let running = false, frame = 0, last = 0, stars = [], rockets = [], sparks = [], papers = [], rings = [];
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const paper = (x, y, vx, vy, z) => ({ x, y, vx, vy, z, hue: rnd(0, 360), a: rnd(0, 6.3), spin: rnd(-0.2, 0.2), flip: rnd(0, 6.3), age: 0 });
+  function burst(W, H, u) {
+    const z = rnd(0.35, 1.5), x = rnd(0.06, 0.94) * W, y = rnd(0.06, 0.6) * H, hue = rnd(0, 360), n = Math.round(60 + z * 60);
+    for (let i = 0; i < n; i++) {
+      const a = rnd(0, 6.283), elev = rnd(-1, 1), v = u * z * (i % 4 ? rnd(0.9, 1.15) : rnd(0.3, 0.6)) * Math.sqrt(1 - elev * elev * 0.6);
+      sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, hue: hue + rnd(-20, 20), life: rnd(50, 90), z });
     }
+    rings.push({ x, y, r: 0, z, hue, life: 30 });
   }
-  function cannon(W, H, side) {
-    for (let i = 0; i < 9; i++) {
-      const v = H / 900 * (12 + Math.random() * 10);
-      parts.push({ x: side ? W : 0, y: H, vx: (side ? -1 : 1) * v * (0.3 + Math.random() * 0.6), vy: -v, hue: Math.random() * 360, life: 150, max: 150, size: 12, paper: true });
-    }
-  }
-  function loop() {
-    const c = $('#fx'), g = c.getContext('2d');
-    if (c.width !== innerWidth || c.height !== innerHeight) { c.width = innerWidth; c.height = innerHeight; }
-    const W = c.width, H = c.height;
-    g.clearRect(0, 0, W, H);
-    if (!running) { parts = []; return; }
-    if (frame === 0) for (let i = 0; i < 5; i++) burst(W, H);
-    if (frame % (frame < 900 ? 18 : 40) === 0) burst(W, H);
-    if (frame < 700 && frame % 6 === 0) { cannon(W, H, 0); cannon(W, H, 1); }
-    frame++;
-    parts = parts.filter(p => p.life-- > 0);
-    for (const p of parts) {
-      p.x += p.vx; p.y += p.vy; p.vy += p.paper ? G * 4 : G; p.vx *= 0.98; p.vy *= 0.98;
-      g.fillStyle = `hsla(${p.hue},100%,65%,${p.life / p.max})`;
-      if (p.paper) g.fillRect(p.x, p.y, p.size, p.size * (0.3 + Math.abs(Math.sin(p.life / 6))));
-      else g.fillRect(p.x, p.y, p.size, p.size);
-    }
+  function loop(now) {
+    const c = $('#fx'), f = $('#front'), g = c.getContext('2d'), fg = f.getContext('2d');
+    for (const cv of [c, f]) if (cv.width !== innerWidth || cv.height !== innerHeight) { cv.width = innerWidth; cv.height = innerHeight; }
+    const W = c.width, H = c.height, u = H / 100;
+    if (!running) { g.clearRect(0, 0, W, H); fg.clearRect(0, 0, W, H); stars = []; rockets = []; sparks = []; papers = []; rings = []; return; }
     requestAnimationFrame(loop);
+    if (now - last < 15) return; // mismo ritmo en pantallas de 60 o 120 Hz
+    last = now;
+    const big = frame < 1200;
+    // estela: en vez de borrar todo, se desvanece el cuadro anterior
+    g.globalCompositeOperation = 'destination-out'; g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(0, 0, W, H);
+    g.globalCompositeOperation = 'lighter';
+    fg.clearRect(0, 0, W, H);
+
+    while (stars.length < 130) stars.push({ x: rnd(-1, 1), y: rnd(-1, 1), z: rnd(0.2, 1) });
+    for (const s of stars) {
+      s.z -= 0.006;
+      const px = W / 2 + s.x / s.z * W * 0.3, py = H / 2 + s.y / s.z * H * 0.3;
+      if (s.z < 0.08 || px < 0 || px > W || py < 0 || py > H) { s.x = rnd(-1, 1); s.y = rnd(-1, 1); s.z = 1; continue; }
+      const r = (1 - s.z) * u * 0.55;
+      g.fillStyle = `rgba(255,255,255,${1 - s.z})`; g.fillRect(px, py, r, r);
+    }
+
+    if (frame === 0) for (let i = 0; i < 8; i++) burst(W, H, u * 1.3);
+    if (frame % (big ? 14 : 30) === 0) rockets.push({ x: rnd(0.1, 0.9) * W, y: H, vy: -rnd(1.6, 2.2) * u, top: rnd(0.08, 0.5) * H, hue: rnd(0, 360) });
+    if (frame % (big ? 22 : 50) === 7) burst(W, H, u * 1.2);
+    rockets = rockets.filter(r => {
+      r.y += r.vy;
+      g.fillStyle = `hsl(${r.hue},100%,80%)`; g.fillRect(r.x, r.y, u * 0.7, u * 2);
+      if (r.y > r.top) return true;
+      burst(W, H, u * 1.25); return false;
+    });
+    sparks = sparks.filter(p => p.life-- > 0);
+    for (const p of sparks) {
+      p.x += p.vx; p.y += p.vy; p.vy += 0.006 * u * p.z; p.vx *= 0.965; p.vy *= 0.965;
+      g.fillStyle = `hsla(${p.hue},100%,${p.life % 7 ? 65 : 92}%,${Math.min(1, p.life / 45)})`;
+      g.beginPath(); g.arc(p.x, p.y, u * 0.42 * p.z, 0, 6.29); g.fill();
+    }
+    rings = rings.filter(r => r.life-- > 0);
+    for (const r of rings) {
+      r.r += u * 1.4 * r.z;
+      g.strokeStyle = `hsla(${r.hue},100%,75%,${r.life / 90})`; g.lineWidth = u * 0.6 * r.z; g.beginPath(); g.arc(r.x, r.y, r.r, 0, 6.29); g.stroke();
+    }
+
+    // cañones desde las esquinas, lluvia constante y papeles que vienen hacia la cámara
+    if (frame % (big ? 5 : 90) === 0) for (const side of [0, 1]) for (let i = 0; i < (big ? 6 : 14); i++)
+      papers.push(paper(side ? W : 0, H, (side ? -1 : 1) * rnd(0.4, 2.2) * u, -rnd(1.8, 3.6) * u, rnd(0.4, 1.3)));
+    for (let i = 0; i < 3; i++) if (papers.length < 650) papers.push(paper(rnd(0, W), -5 * u, rnd(-0.3, 0.3) * u, rnd(0, 0.4) * u, rnd(0.3, 1.2)));
+    if (frame % (big ? 12 : 30) === 0) papers.push({ ...paper(W / 2 + rnd(-20, 20) * u, H / 2 + rnd(-10, 10) * u, rnd(-1.1, 1.1) * u, rnd(-0.8, 0.5) * u, 0.3), grow: 1.035 });
+    papers = papers.filter(p => {
+      p.age++; p.a += p.spin; p.flip += 0.18;
+      p.vx = p.vx * 0.975 + Math.sin(p.flip / 3) * 0.02 * u;
+      p.vy = Math.min(p.vy * 0.975 + 0.035 * u, p.grow ? u : 0.55 * u * p.z);
+      if (p.grow) p.z *= p.grow;
+      p.x += p.vx; p.y += p.vy;
+      if (p.y > H + 10 * u || p.x < -20 * u || p.x > W + 20 * u || p.z > 6) return false;
+      const layer = p.z > 1.05 ? fg : g, s = u * 1.7 * p.z;
+      layer.save(); layer.globalCompositeOperation = 'source-over';
+      layer.translate(p.x, p.y); layer.rotate(p.a); layer.scale(1, Math.cos(p.flip));
+      layer.globalAlpha = p.grow ? Math.max(0, Math.min(1, (6 - p.z) / 3)) : Math.min(1, 0.45 + p.z * 0.55);
+      layer.fillStyle = `hsl(${p.hue},95%,${Math.cos(p.flip) > 0 ? 66 : 48}%)`;
+      layer.fillRect(-s / 2, -s * 0.8, s, s * 1.6);
+      layer.restore();
+      return true;
+    });
+    frame++;
   }
   return {
-    on() { if (!running && !matchMedia('(prefers-reduced-motion: reduce)').matches) { running = true; frame = 0; loop(); } },
+    on() { if (!running && !matchMedia('(prefers-reduced-motion: reduce)').matches) { running = true; frame = 0; last = 0; requestAnimationFrame(loop); } },
     off() { running = false; }
   };
 })();
