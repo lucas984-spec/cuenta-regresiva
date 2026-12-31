@@ -356,7 +356,7 @@ function runScreen(viewRoom, plain = false) {
     }, 500);
   }
   const contenders = () => st.list.filter(x => x.cand && !x.bad);
-  let clip = null;
+  let clip = null, jumping = false;
   // el anfitrión maneja el ritmo: -1 es la intro y ningún video avanza solo
   function showClip(i) {
     const all = contenders();
@@ -365,7 +365,7 @@ function runScreen(viewRoom, plain = false) {
     if (st.gameIdx < 0) { clip = null; player.pauseVideo(); st.paused = true; return; }
     const x = all[st.gameIdx];
     clip = { id: x.id, armed: false };
-    play(x.id, x.drop + st.lag - 10); player.setVolume(st.vol);
+    play(x.id, x.drop + st.lag - 30); player.setVolume(st.vol);
   }
   function endGame(resume) {
     if (!st.game) return;
@@ -375,12 +375,14 @@ function runScreen(viewRoom, plain = false) {
   // la simulación: el video y un numerito tranquilo, sin efectos
   function gameTick() {
     const x = clip && item(clip.id), el = $('#gameNum');
+    jumping = false;
     el.classList.toggle('done', !!(st.game && st.clipDone && !st.winner));
     if (st.game && st.clipDone && !st.winner) { el.textContent = '👍 ¿Te gustó? ¡Votá!'; return; }
     if (!st.game || !x || st.current !== clip.id || !ready) { el.textContent = ''; return; }
     const d = x.drop + st.lag - player.getCurrentTime();
-    if (d <= 11 && d > -1) clip.armed = true;
-    el.textContent = !clip.armed || d > 10 ? '' : d > 0 ? Math.ceil(d) : '0';
+    if (d <= 31 && d > -1) clip.armed = true;
+    jumping = clip.armed && d <= 0;
+    el.textContent = !clip.armed || d > 30 ? '' : d > 0 ? Math.ceil(d) : '0';
     if (clip.armed && d <= -8) { clip = null; st.clipDone = true; player.pauseVideo(); st.paused = true; publish(); }
   }
   function resetRun() { target = REAL_TARGET; rehearsal = false; midFired = false; fade = false; celebrateUntil = 0; if (ready) player.setVolume(st.vol); }
@@ -722,7 +724,7 @@ function runScreen(viewRoom, plain = false) {
     if (plain) rhythm.playing(st.started);
     const dancing = plain || (st.current && !st.paused);
     $('#charBtn').textContent = st.chars ? '🧑 Personajes: sí' : '🧑 Personajes: no';
-    dancers.set(!st.started || !st.chars ? '' : party ? 'all' : dancing && left > 10000 ? 'some' : '');
+    dancers.set(st.game && jumping ? 'jump' : !st.started || !st.chars ? '' : party ? 'all' : dancing && left > 10000 ? 'some' : '');
     scenes.set(!party && !!st.current && !st.paused && left > 10000);
   }, 50);
   setInterval(() => { if (ready && player.getCurrentTime) st.pos = player.getCurrentTime() || 0; const it = item(st.current), dur = player?.getDuration?.(); if (it && dur > 0) it.dur = Math.round(dur); publish(); }, 500);
@@ -917,10 +919,12 @@ const dancers = (() => {
       box.className = mode;
       $('#screen').classList.toggle('fiesta', mode === 'all');
       clearInterval(timer); clearInterval(spawner); box.replaceChildren();
+      $('#screen').classList.toggle('saltan', mode === 'jump');
       document.querySelectorAll('.pop').forEach(p => p.remove());
       if (!mode) return;
       timer = setInterval(step, 450);
-      if (mode === 'all') box.replaceChildren(...shuffled().map(n => img(n, 2)));
+      if (mode === 'jump') box.replaceChildren(...shuffled().slice(0, 8).map(n => img(n, 2)));
+      else if (mode === 'all') box.replaceChildren(...shuffled().map(n => img(n, 2)));
       else { surprise(); spawner = setInterval(surprise, 7000); }
     }
   };

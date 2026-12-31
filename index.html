@@ -157,6 +157,12 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 #screen.intro #gameFoot{right:5vw;bottom:auto;top:24vh;max-width:34vw;font-size:3.2vmin}
 #screen.intro #voteQr{width:44vh;height:44vh;max-width:32vw;max-height:32vw}
 #gameNum.done{font-size:6vh;color:var(--gold)}
+#screen.juego #dancers.jump{display:flex!important;left:1vw;right:1vw;z-index:5;justify-content:center}
+#dancers.jump img{height:21vh;width:9.5vw;margin:0 .6vw 1vh;animation:jump .45s ease-out infinite alternate}
+#dancers.jump img:nth-child(4){margin-right:13vw}
+#dancers.jump img:nth-child(even){animation-delay:.22s}
+@keyframes jump{to{transform:translateY(-6vh)}}
+#screen.saltan #gameFoot{visibility:hidden}
 .songs li{display:flex;align-items:center;gap:6px;padding:4px}
 .songs li button{border:0;background:none;padding:8px;min-height:48px}
 .songs .grip{touch-action:none;cursor:grab;font-size:22px;color:var(--mut);flex:none;width:44px}
@@ -278,6 +284,6 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="app.js?v=21"></script>
+<script src="app.js?v=22"></script>
 </body>
 </html>
