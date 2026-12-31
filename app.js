@@ -56,13 +56,10 @@ function buildPanel(container, send) {
   container.replaceChildren($('#panelTpl').content.cloneNode(true));
   const k = n => $(`[data-k="${n}"]`, container);
   let lastList = '', holding = false, state = null;
-  const drop = k('drop'), fine = k('fine');
-  let base = 0;
+  const drop = k('drop');
   const show = v => { k('boomTime').textContent = fmt(v); const d = state?.editDur || 300; k('boom').style.left = Math.min(100, v / d * 100) + '%'; };
   drop.addEventListener('input', () => { holding = true; show(+drop.value); });
   drop.addEventListener('change', () => { holding = false; send({ a: 'setdrop', v: +drop.value }); });
-  fine.addEventListener('input', () => { if (!holding) { base = state?.editDrop || 0; holding = true; } show(Math.max(0, base + +fine.value)); });
-  fine.addEventListener('change', () => { send({ a: 'setdrop', v: Math.max(0, base + +fine.value) }); fine.value = 0; holding = false; });
   container.addEventListener('click', e => {
     const b = e.target.closest('button[data-a]');
     if (!b) return;
@@ -71,7 +68,12 @@ function buildPanel(container, send) {
       const link = parseLink(k('link').value);
       if (!link) { k('status').textContent = 'Ese link no es de YouTube o YouTube Music.'; return; }
       if (send({ a: 'add', ...link })) k('link').value = '';
-    } else send({ a, v: b.dataset.v !== undefined ? Number(b.dataset.v) : undefined, id: b.dataset.id });
+    } else if (a === 'exact') {
+      const m = /^(?:(\d{1,2}):)?(\d{1,3}(?:[.,]\d)?)$/.exec(k('exact').value.trim());
+      if (!m) { k('status').textContent = 'Escribí el tiempo así: 1:12,5'; return; }
+      if (send({ a: 'setdrop', v: Number(m[1] || 0) * 60 + Number(m[2].replace(',', '.')) })) k('exact').value = '';
+    } else if (a === 'mark') send({ a, t: realNow() });
+    else send({ a, v: b.dataset.v !== undefined ? Number(b.dataset.v) : undefined, id: b.dataset.id });
   });
   return {
     status(t) { k('status').textContent = t; },
@@ -128,7 +130,7 @@ function runScreen() {
     offset: store.get('offset', 0), current: null, pos: 0, paused: false, started: false, error: ''
   };
   let player, lister, ready = false;
-  let preview = null, target = REAL_TARGET, midFired = false, rehearsal = false, fade = false, lastFix = 0, celebrateUntil = 0;
+  let replay = 0, preview = null, target = REAL_TARGET, midFired = false, rehearsal = false, fade = false, lastFix = 0, celebrateUntil = 0;
   const save = () => ['list', 'midId', 'editId', 'votes', 'offset'].forEach(k => store.set(k, st[k]));
   const now = () => realNow() + st.offset * 1000;
   const item = id => st.list.find(x => x.id === id);
@@ -198,12 +200,21 @@ function runScreen() {
       case 'setdrop': if (item(st.editId)) item(st.editId).drop = Math.max(0, Math.round(v * 10) / 10); break;
       case 'listen': if (st.editId) { resetRun(); play(st.editId); } break;
       case 'preview':
-        if (item(st.editId) && st.started) { resetRun(); const d = item(st.editId).drop; play(st.editId, d - 8); preview = st.editId; }
+        if (item(st.editId) && st.started) { resetRun(); const d = item(st.editId).drop; play(st.editId, d - 5); preview = st.editId; }
         break;
       case 'mark':
-        if (st.current === st.editId && item(st.editId) && ready && !st.paused) item(st.editId).drop = Math.max(0, Math.round((player.getCurrentTime() - 0.2) * 10) / 10);
+        if (st.current === st.editId && item(st.editId) && ready && !st.paused) item(st.editId).drop = Math.max(0, Math.round((player.getCurrentTime() - 0.15 - Math.min(2, Math.max(0, (realNow() - (Number(c.t) || realNow())) / 1000))) * 10) / 10);
         else st.error = 'Primero tocá “Escuchar todo”.';
         break;
+      case 'nudge':
+        if (item(st.editId)) {
+          const it = item(st.editId);
+          it.drop = Math.max(0, Math.round((it.drop + v) * 10) / 10);
+          clearTimeout(replay);
+          replay = setTimeout(() => cmd({ a: 'preview' }), 700);
+        }
+        break;
+      case 'back': if (ready && st.current) player.seekTo(Math.max(0, player.getCurrentTime() - 8), true); break;
       case 'rehearse':
         if (item(st.midId) && st.started) {
           rehearsal = true; midFired = false; fade = false; celebrateUntil = 0; preview = null;
@@ -211,7 +222,7 @@ function runScreen() {
           target = now() + 16000;
         } else st.error = 'Falta elegir el tema de las 00.';
         break;
-      case 'cancel': resetRun(); preview = null; if (st.started) player.pauseVideo(); st.paused = true; break;
+      case 'cancel': clearTimeout(replay); resetRun(); preview = null; if (st.started) player.pauseVideo(); st.paused = true; break;
       case 'voteOpen':
         if (st.list.filter(x => x.cand).length >= 2) { st.voting = true; drawVoteQR(); } else st.error = 'Marcá al menos 2 candidatas.';
         break;
@@ -341,7 +352,7 @@ function runScreen() {
       const d = pv.drop - player.getCurrentTime();
       if (d > 0 && d <= 5) { boom.hidden = false; boom.textContent = Math.ceil(d); }
       else if (d <= 0 && d > -3) { boom.hidden = false; boom.textContent = '💥'; }
-      else if (d <= -8) { preview = null; next(); }
+      else if (d <= -6) { preview = null; next(); }
     }
     if (mid && !mid.bad && st.started && ready) {
       const startAt = target - mid.drop * 1000;
