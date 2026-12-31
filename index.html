@@ -134,6 +134,7 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 .songs .grip{touch-action:none;cursor:grab;font-size:22px;color:var(--mut);flex:none;width:44px}
 .songs .name{flex:1;min-width:0;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .songs li.drag{background:var(--line);border-color:var(--gold);box-shadow:0 8px 24px #000a}
+#screen.viewer :is(#pair,#micBtn,#showCtl,#gear,#board){display:none}
 </style>
 </head>
 <body>
@@ -162,7 +163,7 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
   <aside id="up" hidden><h3>Vienen</h3><ol></ol></aside>
   <div id="video"><div id="yt"></div></div>
   <div id="pair"><div class="qrs"><div><div class="qr" id="guestQr"></div>Proponé y votá</div><div id="ctl" hidden><div class="qr" id="qr"></div>Control: <b id="room"></b></div></div><div id="net" class="mut">Conectando…</div></div>
-  <div id="corner"><button id="full">Pantalla completa</button><button id="micBtn">🎤 Ritmo</button><button id="showCtl">QR de control</button><button id="gear">Controles</button></div>
+  <div id="corner"><button id="full">Pantalla completa</button><button id="muteBtn" hidden>🔊 Sonido</button><button id="micBtn">🎤 Ritmo</button><button id="showCtl">QR de control</button><button id="gear">Controles</button></div>
   <div id="drawer" hidden></div>
   <div id="start"><h1>Cuenta regresiva 2027</h1><input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Clave" aria-label="Clave" style="max-width:260px;text-align:center;font-size:24px"><button class="main" id="startBtn">Empezar</button><p class="mut">Hace falta tocarlo una vez para que suene la música.</p></div>
 </section>
@@ -186,6 +187,7 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 <template id="panelTpl">
 <div class="panel">
   <div class="box"><div class="big" data-k="count">--:--:--</div><div class="mut" data-k="status" role="status">Conectando…</div></div>
+  <button data-a="share">📤 Compartir con la familia (solo mirar)</button>
   <nav class="row tabs"><button data-go="musica">🎵 Música</button><button data-go="doce">💥 Las 00</button><button data-go="ajustes">⚙️ Ajustes</button></nav>
   <div class="box remote" data-tab="musica">
     <div class="playing" data-k="playing">Nada sonando</div>
@@ -234,6 +236,6 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="app.js?v=11"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>

@@ -97,7 +97,7 @@ function makeStudio(host, onDrop) {
 function buildPanel(container, send) {
   container.replaceChildren($('#panelTpl').content.cloneNode(true));
   const k = n => $(`[data-k="${n}"]`, container);
-  let lastList = '';
+  let lastList = '', state = null;
   const go = tab => {
     for (const el of container.querySelectorAll('[data-tab]')) el.hidden = el.dataset.tab !== tab;
     for (const b of container.querySelectorAll('[data-go]')) b.setAttribute('aria-pressed', b.dataset.go === tab);
@@ -128,13 +128,20 @@ function buildPanel(container, send) {
   };
   list.addEventListener('pointerup', drop);
   list.addEventListener('pointercancel', drop);
+  async function share() {
+    if (!state?.share) { k('status').textContent = 'Primero tiene que estar abierta la pantalla principal.'; return; }
+    const data = { title: 'Cuenta regresiva 2027', text: 'Mirá la cuenta regresiva con nosotros. Pedime la clave para entrar.', url: state.share };
+    try { if (navigator.share) await navigator.share(data); else { await navigator.clipboard.writeText(state.share); k('status').textContent = 'Link copiado.'; } }
+    catch { k('status').textContent = state.share; }
+  }
   container.addEventListener('click', e => {
     const t = e.target.closest('button[data-go]');
     if (t) { go(t.dataset.go); return; }
     const b = e.target.closest('button[data-a]');
     if (!b) return;
     const a = b.dataset.a;
-    if (a === 'add') {
+    if (a === 'share') share();
+    else if (a === 'add') {
       const link = parseLink(k('link').value);
       if (!link) { k('status').textContent = 'Ese link no es de YouTube o YouTube Music.'; return; }
       if (send({ a: 'add', ...link })) k('link').value = '';
@@ -149,6 +156,7 @@ function buildPanel(container, send) {
   return {
     status(t) { k('status').textContent = t; },
     render(s) {
+      state = s;
       k('count').textContent = s.party ? '¡Feliz 2027!' : fmtCount(s.left);
       k('status').textContent = (s.rehearsal ? 'ENSAYO en curso. ' : '') + (s.error || (s.started ? 'Tele lista.' : 'Tocá “Empezar” en la tele.'));
       const cur = s.list.find(x => x.id === s.current);
@@ -210,18 +218,20 @@ function replayFx(sel) {
 }
 
 /* ---------- pantalla ---------- */
-function runScreen() {
+function runScreen(viewRoom) {
+  const viewer = !!viewRoom;
   $('#screen').hidden = false;
-  const room = store.get('room') || Math.random().toString(36).slice(2, 8).toUpperCase();
-  store.set('room', room);
+  const room = viewRoom || store.get('room') || Math.random().toString(36).slice(2, 8).toUpperCase();
+  if (!viewer) store.set('room', room);
   $('#room').textContent = room;
   const st = {
     list: store.get('list', []), midId: store.get('midId', null), editId: store.get('editId', null), votes: store.get('votes', {}), voting: false,
     vol: store.get('vol', 100), offset: store.get('offset', 0), lag: store.get('lag', 0), current: null, pos: 0, paused: false, started: false, error: ''
   };
-  let player, lister, ready = false;
+  if (viewer) Object.assign(st, { list: [], midId: null, editId: null, votes: {}, vol: 100, offset: 0, lag: 0 });
+  let player, lister, ready = false, host = null;
   let replay = 0, preview = null, target = REAL_TARGET, midFired = false, rehearsal = false, fade = false, lastFix = 0, celebrateUntil = 0;
-  const save = () => ['list', 'midId', 'editId', 'votes', 'vol', 'offset', 'lag'].forEach(k => store.set(k, st[k]));
+  const save = () => !viewer && ['list', 'midId', 'editId', 'votes', 'vol', 'offset', 'lag'].forEach(k => store.set(k, st[k]));
   const now = () => realNow() + st.offset * 1000;
   const item = id => st.list.find(x => x.id === id);
 
@@ -364,9 +374,10 @@ function runScreen() {
   const panel = buildPanel($('#drawer'), c => { cmd(c); return true; });
   function snapshot() {
     const ed = item(st.editId);
-    return { ...st, editDrop: ed?.drop ?? 0, editDur: ed?.dur || 0, left: Math.max(0, target - now()), party: now() < celebrateUntil, rehearsal };
+    return { ...st, share: `${location.origin}${location.pathname}?ver=${room}&b=${broker}`, editDrop: ed?.drop ?? 0, editDur: ed?.dur || 0, left: Math.max(0, target - now()), party: now() < celebrateUntil, rehearsal };
   }
   function publish() {
+    if (viewer) return;
     const s = snapshot();
     panel.render(s);
     renderBoard();
@@ -409,6 +420,24 @@ function runScreen() {
       if (window.QRCode) new QRCode($(sel), { text: `${location.origin}${location.pathname}?${mode}=${room}&b=${broker}`, width: 256, height: 256 });
     }
   }
+  // Espectador: sigue lo que suena en la pantalla principal, sin poder controlar nada.
+  function follow() {
+    const h = host;
+    if (!h || !st.started || !ready) return;
+    st.list = h.list; st.midId = h.midId;
+    if (h.rehearsal || (midFired && h.current !== st.midId && now() < target + 30000)) return;
+    if (!h.current) return;
+    if (h.current !== st.current) { if (!h.paused) play(h.current, h.pos); return; }
+    if (h.paused !== st.paused) { h.paused ? player.pauseVideo() : player.playVideo(); st.paused = h.paused; }
+    else if (!h.paused && Math.abs(player.getCurrentTime() - h.pos) > 2.5) player.seekTo(h.pos + 0.5, true);
+  }
+  function connectViewer() {
+    if (!window.mqtt) return;
+    broker = BROKERS[Number(params.get('b'))] ? Number(params.get('b')) || 0 : 0;
+    const c = mqtt.connect(BROKERS[broker], { reconnectPeriod: 3000 });
+    c.on('connect', () => c.subscribe(`cr2027/${room}/state`));
+    c.on('message', (_, m) => { try { host = JSON.parse(m.toString()); st.list = host.list; st.midId = host.midId; follow(); } catch {} });
+  }
   function connect() {
     drawQR();
     if (!window.mqtt) { $('#net').textContent = 'Sin control remoto'; return; }
@@ -428,10 +457,10 @@ function runScreen() {
       events: {
         onReady: () => { ready = true; },
         onStateChange: e => {
-          if (e.data === YT.PlayerState.ENDED && !(rehearsal && !midFired)) { next(); }
+          if (e.data === YT.PlayerState.ENDED && !viewer && !(rehearsal && !midFired)) { next(); }
           if (e.data === YT.PlayerState.PLAYING) st.paused = false;
         },
-        onError: () => { const it = item(st.current); if (it) it.bad = true; st.error = 'Un tema no se puede reproducir acá. Elegí otra versión.'; if (st.current !== st.midId) next(); save(); }
+        onError: () => { const it = item(st.current); if (it) it.bad = true; st.error = 'Un tema no se puede reproducir acá. Elegí otra versión.'; if (!viewer && st.current !== st.midId) next(); save(); }
       }
     });
     const d = document.createElement('div'); d.id = 'lister';
@@ -450,8 +479,8 @@ function runScreen() {
     out.textContent = 'Verificando la clave…';
     try { await dancers.unlock(pin); } catch { out.textContent = 'Clave incorrecta, o no se pudo cargar. Probá de nuevo.'; return; }
     store.set('pin', pin);
-    rhythm.listen();
-    st.started = true; $('#start').hidden = true; keepAwake(); publish();
+    if (!viewer) rhythm.listen();
+    st.started = true; $('#start').hidden = true; keepAwake(); publish(); follow();
   };
   $('#startBtn').focus();
   $('#showCtl').onclick = () => { $('#ctl').hidden = !$('#ctl').hidden; };
@@ -524,7 +553,12 @@ function runScreen() {
     scenes.set(!party && !!st.current && !st.paused && left > 10000);
   }, 50);
   setInterval(() => { if (ready && player.getCurrentTime) st.pos = player.getCurrentTime() || 0; const it = item(st.current), dur = player.getDuration?.(); if (it && dur > 0) it.dur = Math.round(dur); publish(); }, 500);
-  connect();
+  if (viewer) {
+    $('#screen').classList.add('viewer');
+    $('#muteBtn').hidden = false;
+    $('#muteBtn').onclick = e => { if (!ready) return; const m = !player.isMuted(); m ? player.mute() : player.unMute(); e.target.textContent = m ? '🔇 Sin sonido' : '🔊 Sonido'; };
+    connectViewer();
+  } else connect();
 }
 
 /* ---------- fuegos artificiales ---------- */
@@ -826,7 +860,9 @@ syncClock();
 setInterval(syncClock, 600000);
 const controlRoom = (params.get('control') || '').toUpperCase();
 const voteRoom = (params.get('votar') || '').toUpperCase();
-if (/^[A-Z0-9]{4,8}$/.test(voteRoom)) runVoter(voteRoom);
+const viewRoom = (params.get('ver') || '').toUpperCase();
+if (/^[A-Z0-9]{4,8}$/.test(viewRoom)) runScreen(viewRoom);
+else if (/^[A-Z0-9]{4,8}$/.test(voteRoom)) runVoter(voteRoom);
 else if (/^[A-Z0-9]{4,8}$/.test(controlRoom)) runRemote(controlRoom);
 else if (params.has('pantalla')) runScreen();
 else {
