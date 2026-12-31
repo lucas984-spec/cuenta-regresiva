@@ -50,6 +50,14 @@ li button{min-height:40px;padding:6px 10px}
 .big{font-size:34px;font-weight:800;text-align:center;font-variant-numeric:tabular-nums}
 .nudge button{flex:1;padding:14px 4px;font-weight:700}
 .studio{display:grid;gap:10px}
+.tabs button{padding:12px 4px;font-weight:700}
+.tabs button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#241a00}
+#up{position:absolute;z-index:3;right:1.5vw;top:10vh;width:21vw;font-size:2.3vmin;text-align:left}
+#up h3{margin:0 0 1vh;color:var(--gold);font-size:3vmin}
+#up li{padding:1vh .8vw;border-radius:10px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#screen.lista #stage{padding-right:24vw}
+#screen.lista #count:not(.final):not(.party){font-size:min(14vw,30vh)}
+#screen.lista #now{max-width:70vw}
 .mini{aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden}
 .mini>*{width:100%;height:100%}
 .track{cursor:pointer;position:relative;height:56px;border-radius:12px;margin:30px 14px 8px;background:linear-gradient(90deg,#3b2f8f,#ff5d8f,#ffd166)}
@@ -70,7 +78,7 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 #dancers.all{left:0;right:0}
 #dancers.all img{height:32vh;width:8.33%;min-width:0}
 .fiesta #pair,.fiesta #video{opacity:0}
-@media (max-width:700px){#dancers{left:0!important;right:0!important}#pair{display:none}}
+@media (max-width:700px){#up{display:none}#screen.lista #stage{padding-right:3vw}#dancers{left:0!important;right:0!important}#pair{display:none}}
 </style>
 </head>
 <body>
@@ -93,6 +101,7 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
   </div>
   <div id="boomFx" hidden></div>
   <div id="board" hidden><h2>¿Qué tema suena a las 00?</h2><div id="bars"></div><div class="vqr"><div id="voteQr"></div><div>Escaneá para votar</div></div></div>
+  <aside id="up" hidden><h3>Vienen</h3><ol></ol></aside>
   <div id="video"><div id="yt"></div></div>
   <div id="pair"><div class="qrs"><div><div class="qr" id="guestQr"></div>Proponé y votá</div><div><div class="qr" id="qr"></div>Control: <b id="room"></b></div></div><div id="net" class="mut">Conectando…</div></div>
   <div id="corner"><button id="full">Pantalla completa</button><button id="gear">Controles</button></div>
@@ -119,39 +128,41 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 <template id="panelTpl">
 <div class="panel">
   <div class="box"><div class="big" data-k="count">--:--:--</div><div class="mut" data-k="status" role="status">Conectando…</div></div>
-  <div class="box">
+  <nav class="row tabs"><button data-go="musica">🎵 Música</button><button data-go="doce">💥 Las 00</button><button data-go="ajustes">⚙️ Ajustes</button></nav>
+  <div class="box" data-tab="musica">
     <h2>Agregar música</h2>
     <input data-k="link" placeholder="Pegá un link de tema o playlist" autocomplete="off">
     <button class="main" data-a="add">Agregar</button>
     <div class="mut">En YouTube Music: Compartir → Copiar vínculo.</div>
   </div>
-  <div class="box">
+  <div class="box" data-tab="musica">
     <h2>Reproducción</h2>
     <div data-k="playing">Nada sonando</div>
     <div class="row"><button data-a="toggle">Play / Pausa</button><button data-a="next">Siguiente</button></div>
   </div>
-  <div class="box">
+  <div class="box" data-tab="doce"><h2>Candidatas para las 00</h2><ol data-k="cands"></ol></div>
+  <div class="box" data-tab="doce">
     <h2>Momento de la explosión</h2>
-    <div data-k="mid">En la lista, tocá “Candidata” en los temas que quieras para las 00.</div>
+    <div data-k="mid">En Música, tocá “Para las 00” en los temas que quieras.</div>
     <div data-k="midTools" hidden>
       <div data-k="studio"></div>
       <div class="row"><button class="main" data-a="preview">Probar en la tele</button><button data-a="rehearse">Ensayar el 00</button><button data-a="cancel">Cortar</button></div>
     </div>
   </div>
-  <div class="box">
+  <div class="box" data-tab="doce">
     <h2>Votación de la cena</h2>
     <div data-k="tally" class="mut">Marcá al menos 2 candidatas.</div>
     <div class="row"><button class="main" data-a="voteOpen">Abrir votación</button><button data-a="voteClose">Cerrar y usar ganadora</button></div>
     <div class="row"><button data-a="voteReset">Borrar votos</button></div>
   </div>
-  <div class="box"><h2>Lista</h2><ol data-k="list"></ol></div>
-  <div class="box">
+  <div class="box" data-tab="musica"><h2>Lista de reproducción</h2><ol data-k="list"></ol></div>
+  <div class="box" data-tab="ajustes">
     <h2>Retraso del parlante</h2>
     <div data-k="lag"></div>
     <div class="row"><button data-a="lag" data-v="-0.1">−0,1 s</button><button data-a="lag" data-v="0.1">+0,1 s</button></div>
     <div class="mut">Con Bluetooth poné +0,2 y probá en la tele. Si la canción explota después de la 💥, sumá.</div>
   </div>
-  <div class="box">
+  <div class="box" data-tab="ajustes">
     <h2>Ajuste de retraso de la tele</h2>
     <div data-k="offset"></div>
     <div class="row"><button data-a="offset" data-v="-0.25">Atrasar</button><button data-a="offset" data-v="0.25">Adelantar</button></div>
@@ -162,6 +173,6 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

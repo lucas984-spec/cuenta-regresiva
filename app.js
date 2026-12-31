@@ -98,8 +98,15 @@ function buildPanel(container, send) {
   container.replaceChildren($('#panelTpl').content.cloneNode(true));
   const k = n => $(`[data-k="${n}"]`, container);
   let lastList = '';
+  const go = tab => {
+    for (const el of container.querySelectorAll('[data-tab]')) el.hidden = el.dataset.tab !== tab;
+    for (const b of container.querySelectorAll('[data-go]')) b.setAttribute('aria-pressed', b.dataset.go === tab);
+  };
+  go('musica');
   const studio = makeStudio(k('studio'), (v, id) => send({ a: 'setdrop', v, id }));
   container.addEventListener('click', e => {
+    const t = e.target.closest('button[data-go]');
+    if (t) { go(t.dataset.go); return; }
     const b = e.target.closest('button[data-a]');
     if (!b) return;
     const a = b.dataset.a;
@@ -112,6 +119,7 @@ function buildPanel(container, send) {
       if (!m) { k('status').textContent = 'Escribí el tiempo así: 1:12,5'; return; }
       if (send({ a: 'setdrop', v: Number(m[1] || 0) * 60 + Number(m[2].replace(',', '.')) })) k('exact').value = '';
     } else if (a === 'mark') send({ a, t: realNow() });
+    else if (a === 'cand') { if (send({ a, id: b.dataset.id })) go('doce'); }
     else send({ a, v: b.dataset.v !== undefined ? Number(b.dataset.v) : undefined, id: b.dataset.id });
   });
   return {
@@ -133,17 +141,23 @@ function buildPanel(container, send) {
       const sig = JSON.stringify([s.list, s.current, s.midId, s.editId]);
       if (sig === lastList) return;
       lastList = sig;
-      k('list').replaceChildren(...s.list.map(x => {
-        const li = document.createElement('li');
-        li.className = (x.id === s.current ? 'cur ' : '') + (x.cand ? 'mid' : '');
-        const name = document.createElement('span');
-        name.textContent = (x.id === s.midId ? '★ A las 00: ' : x.cand ? '💥 ' : '') + x.title + (x.cand ? ` (explota ${fmt(x.drop)})` : '') + (x.bad ? ' (no se puede reproducir acá)' : '');
-        const row = document.createElement('div'); row.className = 'row';
-        for (const [a, label] of [['play', 'Play'], ['cand', x.cand ? 'Editar' : 'Candidata'], ['setmid', 'A las 00'], ['uncand', 'No candidata'], ['up', '↑ Subir'], ['down', '↓ Bajar'], ['remove', 'Quitar']].filter(([a]) => a !== 'uncand' || x.cand)) {
-          const b = document.createElement('button'); b.dataset.a = a; b.dataset.id = x.id; b.textContent = label; row.append(b);
+      const row = (x, text, cls, actions) => {
+        const li = document.createElement('li'); li.className = cls;
+        const name = document.createElement('span'); name.textContent = text;
+        const bar = document.createElement('div'); bar.className = 'row';
+        for (const [a, label] of actions) {
+          const b = document.createElement('button'); b.dataset.a = a; b.dataset.id = x.id; b.textContent = label; bar.append(b);
         }
-        li.append(name, row); return li;
-      }));
+        li.append(name, bar); return li;
+      };
+      k('list').replaceChildren(...s.list.map(x => row(x,
+        (x.id === s.midId ? '★ Reservado para las 00: ' : '') + x.title + (x.bad ? ' (no se puede reproducir acá)' : ''),
+        x.id === s.current ? 'cur' : '',
+        [['play', '▶ Play'], ['up', '↑'], ['down', '↓'], ['cand', 'Para las 00'], ['remove', 'Quitar']])));
+      k('cands').replaceChildren(...s.list.filter(x => x.cand).map(x => row(x,
+        (x.id === s.midId ? '★ A las 00: ' : '') + `${x.title} (explota ${fmt(x.drop)})`,
+        'mid' + (x.id === s.editId ? ' cur' : ''),
+        [['cand', 'Ajustar momento'], ['setmid', 'Elegir'], ['uncand', 'Sacar']])));
     }
   };
 }
@@ -303,11 +317,25 @@ function runScreen() {
     const s = snapshot();
     panel.render(s);
     renderBoard();
+    renderUp();
     if (client && client.connected) client.publish(`cr2027/${room}/state`, JSON.stringify(s), { retain: true });
   }
   function drawVoteQR() {
     $('#voteQr').replaceChildren();
     if (window.QRCode) new QRCode($('#voteQr'), { text: `${location.origin}${location.pathname}?votar=${room}&b=${broker}`, width: 256, height: 256 });
+  }
+  let upSig = '';
+  function renderUp() {
+    const ok = st.list.filter(x => !x.bad && (x.id !== st.midId || x.id === st.current));
+    const i = ok.findIndex(x => x.id === st.current);
+    const next = [...ok.slice(i + 1), ...ok.slice(0, Math.max(0, i))].filter(x => x.id !== st.current && x.id !== st.midId).slice(0, 6);
+    const left = target - now(), show = next.length > 0 && left > 10000 && !st.voting && now() >= celebrateUntil;
+    $('#up').hidden = !show;
+    $('#screen').classList.toggle('lista', show);
+    const sig = JSON.stringify(next.map(x => x.title));
+    if (sig === upSig) return;
+    upSig = sig;
+    $('#up ol').replaceChildren(...next.map((x, n) => { const li = document.createElement('li'); li.textContent = `${n + 1}. ${x.title}`; return li; }));
   }
   let boardSig = '';
   function renderBoard() {
