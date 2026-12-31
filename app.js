@@ -401,6 +401,11 @@ function runScreen() {
   };
   $('#startBtn').focus();
   $('#showCtl').onclick = () => { $('#ctl').hidden = !$('#ctl').hidden; };
+  const close = document.createElement('button');
+  close.textContent = '✕ Cerrar controles'; close.className = 'close main';
+  close.onclick = () => { $('#drawer').hidden = true; };
+  $('#drawer').prepend(close);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#drawer').hidden = true; });
   $('#gear').onclick = () => { $('#drawer').hidden = !$('#drawer').hidden; };
   $('#full').onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); };
 
