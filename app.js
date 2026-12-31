@@ -195,7 +195,10 @@ function buildPanel(container, send) {
       const cands = s.list.filter(x => x.cand), n = tally(s);
       const voters = Object.keys(s.votes || {}).length;
       k('tally').textContent = cands.length < 2 ? 'Marcá al menos 2 candidatas (☆ en Música).' : `${voters ? `Votaron ${voters}. ` : ''}${cands.map(x => `${x.title}: ${n[x.id] || 0} 👍`).join(' · ')}`;
-      k('gStart').hidden = s.game; k('gNav').hidden = !s.voting; k('gClose').hidden = !s.voting; k('gEnd').hidden = !s.game;
+      k('gStart').hidden = s.game; k('gNav').hidden = !s.voting; k('gClose').hidden = !s.voting || s.gameIdx < 0;
+      k('gPrev').hidden = k('gRep').hidden = s.gameIdx < 0;
+      k('gNext').textContent = s.gameIdx < 0 ? '▶ Mostrar el primer video' : 'Siguiente ⏭';
+      k('gNext').disabled = s.gameIdx >= cands.filter(x => !x.bad).length - 1; k('gEnd').hidden = !s.game;
       k('offset').textContent = `Adelanto actual: ${String(s.offset).replace('.', ',')} s`;
       const sig = JSON.stringify([s.list, s.current, s.midId, s.editId, s.lists, s.active]);
       if (sig === lastList || dragging) return;
@@ -354,10 +357,12 @@ function runScreen(viewRoom, plain = false) {
   }
   const contenders = () => st.list.filter(x => x.cand && !x.bad);
   let clip = null;
+  // el anfitrión maneja el ritmo: -1 es la intro y ningún video avanza solo
   function showClip(i) {
     const all = contenders();
     if (!all.length || !ready) return;
-    st.gameIdx = (i + all.length) % all.length;
+    st.gameIdx = Math.max(-1, Math.min(all.length - 1, i)); st.clipDone = false;
+    if (st.gameIdx < 0) { clip = null; player.pauseVideo(); st.paused = true; return; }
     const x = all[st.gameIdx];
     clip = { id: x.id, armed: false };
     play(x.id, x.drop + st.lag - 10); player.setVolume(st.vol);
@@ -370,15 +375,13 @@ function runScreen(viewRoom, plain = false) {
   // la simulación: el video y un numerito tranquilo, sin efectos
   function gameTick() {
     const x = clip && item(clip.id), el = $('#gameNum');
+    el.classList.toggle('done', !!(st.game && st.clipDone && !st.winner));
+    if (st.game && st.clipDone && !st.winner) { el.textContent = '👍 ¿Te gustó? ¡Votá!'; return; }
     if (!st.game || !x || st.current !== clip.id || !ready) { el.textContent = ''; return; }
     const d = x.drop + st.lag - player.getCurrentTime();
     if (d <= 11 && d > -1) clip.armed = true;
     el.textContent = !clip.armed || d > 10 ? '' : d > 0 ? Math.ceil(d) : '0';
-    if (clip.armed && d <= -8) {
-      if (st.gameIdx < contenders().length - 1) showClip(st.gameIdx + 1);
-      else { clip = null; player.pauseVideo(); st.paused = true; }
-      publish();
-    }
+    if (clip.armed && d <= -8) { clip = null; st.clipDone = true; player.pauseVideo(); st.paused = true; publish(); }
   }
   function resetRun() { target = REAL_TARGET; rehearsal = false; midFired = false; fade = false; celebrateUntil = 0; if (ready) player.setVolume(st.vol); }
 
@@ -446,7 +449,7 @@ function runScreen(viewRoom, plain = false) {
         if (!st.started) st.error = 'Primero tocá “Empezar” en la tele.';
         else if (contenders().length < 2) st.error = 'Marcá al menos 2 candidatas.';
         else if (!rehearsal && target - now() < 360000 && target - now() > -5000) st.error = 'Falta muy poco para las 00: ya no se puede jugar.';
-        else { resetRun(); preview = null; st.game = st.voting = true; st.winner = null; drawVoteQR(); showClip(0); }
+        else { resetRun(); preview = null; st.game = st.voting = true; st.winner = null; drawVoteQR(); showClip(-1); }
         break;
       case 'gameGo': if (st.voting) showClip(st.gameIdx + v); break;
       case 'gameClose': {
@@ -454,7 +457,7 @@ function runScreen(viewRoom, plain = false) {
         const n = tally(st), all = contenders(), max = Math.max(0, ...all.map(x => n[x.id] || 0));
         if (!max) { st.error = 'Todavía no hay ningún voto.'; break; }
         const tied = all.filter(x => n[x.id] === max), win = tied[Math.floor(Math.random() * tied.length)];
-        st.voting = false; clip = null; st.winner = win.id; st.midId = st.editId = win.id; midFired = now() >= target;
+        st.voting = false; clip = null; st.clipDone = false; st.winner = win.id; st.midId = st.editId = win.id; midFired = now() >= target;
         st.tie = tied.length > 1;
         if (ready) player.pauseVideo(); st.paused = true;
         break;
@@ -565,9 +568,11 @@ function runScreen(viewRoom, plain = false) {
     $('#game').hidden = !st.game;
     screen.classList.toggle('juego', st.game);
     screen.classList.toggle('resultado', st.game && done);
+    screen.classList.toggle('intro', st.game && !done && st.gameIdx < 0);
+    $('#gameIntro').hidden = !(st.game && !done && st.gameIdx < 0);
     if (!st.game) return;
     const all = contenders(), n = tally(st), x = all[st.gameIdx];
-    $('#gameStep').textContent = done ? '🏆 ¡Ya tenemos video para las 00!' : `Video ${st.gameIdx + 1} de ${all.length}`;
+    $('#gameStep').textContent = done ? '🏆 ¡Ya tenemos video para las 00!' : st.gameIdx < 0 ? '🎮 Elegimos el video de las 00' : `Video ${st.gameIdx + 1} de ${all.length}`;
     $('#gameName').textContent = done ? (st.tie ? 'Hubo empate: se definió por sorteo' : '') : x?.title || '';
     $('#gameCount').textContent = `Ya votaron: ${Object.keys(st.votes).length}`;
     $('#gameFoot').hidden = done;
