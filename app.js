@@ -400,6 +400,7 @@ function runScreen() {
     st.started = true; $('#start').hidden = true; keepAwake(); publish();
   };
   $('#startBtn').focus();
+  $('#showCtl').onclick = () => { $('#ctl').hidden = !$('#ctl').hidden; };
   $('#gear').onclick = () => { $('#drawer').hidden = !$('#drawer').hidden; };
   $('#full').onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); };
 

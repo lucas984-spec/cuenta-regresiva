@@ -103,8 +103,8 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
   <div id="board" hidden><h2>¿Qué tema suena a las 00?</h2><div id="bars"></div><div class="vqr"><div id="voteQr"></div><div>Escaneá para votar</div></div></div>
   <aside id="up" hidden><h3>Vienen</h3><ol></ol></aside>
   <div id="video"><div id="yt"></div></div>
-  <div id="pair"><div class="qrs"><div><div class="qr" id="guestQr"></div>Proponé y votá</div><div><div class="qr" id="qr"></div>Control: <b id="room"></b></div></div><div id="net" class="mut">Conectando…</div></div>
-  <div id="corner"><button id="full">Pantalla completa</button><button id="gear">Controles</button></div>
+  <div id="pair"><div class="qrs"><div><div class="qr" id="guestQr"></div>Proponé y votá</div><div id="ctl" hidden><div class="qr" id="qr"></div>Control: <b id="room"></b></div></div><div id="net" class="mut">Conectando…</div></div>
+  <div id="corner"><button id="full">Pantalla completa</button><button id="showCtl">QR de control</button><button id="gear">Controles</button></div>
   <div id="drawer" hidden></div>
   <div id="start"><h1>Cuenta regresiva 2027</h1><input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Clave" aria-label="Clave" style="max-width:260px;text-align:center;font-size:24px"><button class="main" id="startBtn">Empezar</button><p class="mut">Hace falta tocarlo una vez para que suene la música.</p></div>
 </section>
@@ -173,6 +173,6 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
