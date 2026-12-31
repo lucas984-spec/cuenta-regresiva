@@ -218,8 +218,8 @@ function replayFx(sel) {
 }
 
 /* ---------- pantalla ---------- */
-function runScreen(viewRoom) {
-  const viewer = !!viewRoom;
+function runScreen(viewRoom, plain = false) {
+  const viewer = !!viewRoom || plain;
   $('#screen').hidden = false;
   const room = viewRoom || store.get('room') || Math.random().toString(36).slice(2, 8).toUpperCase();
   if (!viewer) store.set('room', room);
@@ -450,7 +450,7 @@ function runScreen(viewRoom) {
   }
 
   /* YouTube */
-  loadYT().then(() => {
+  if (!plain) loadYT().then(() => {
     player = new YT.Player('yt', {
       width: '100%', height: '100%',
       playerVars: { playsinline: 1, controls: 0, rel: 0, origin: location.origin },
@@ -547,13 +547,18 @@ function runScreen(viewRoom) {
     const ticker = $('#ticker'), text = title ? `♪ Sonando: ${title} ♪` : '';
     ticker.hidden = !text;
     if (ticker.firstChild.textContent !== text) ticker.firstChild.textContent = text;
-    rhythm.playing(!!title);
+    if (!plain) rhythm.playing(!!title);
     party ? fireworks.on() : fireworks.off();
-    dancers.set(party ? 'all' : st.current && !st.paused && left > 10000 ? 'some' : '');
+    if (plain) rhythm.playing(party);
+    else dancers.set(party ? 'all' : st.current && !st.paused && left > 10000 ? 'some' : '');
     scenes.set(!party && !!st.current && !st.paused && left > 10000);
   }, 50);
-  setInterval(() => { if (ready && player.getCurrentTime) st.pos = player.getCurrentTime() || 0; const it = item(st.current), dur = player.getDuration?.(); if (it && dur > 0) it.dur = Math.round(dur); publish(); }, 500);
-  if (viewer) {
+  setInterval(() => { if (ready && player.getCurrentTime) st.pos = player.getCurrentTime() || 0; const it = item(st.current), dur = player?.getDuration?.(); if (it && dur > 0) it.dur = Math.round(dur); publish(); }, 500);
+  if (plain) {
+    // Solo el reloj y los efectos: sin clave, sin música y sin conexión con la fiesta.
+    $('#screen').classList.add('plain'); $('#start').hidden = true; keepAwake();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { keepAwake(); syncClock(); } });
+  } else if (viewer) {
     $('#screen').classList.add('viewer');
     $('#muteBtn').hidden = false;
     $('#muteBtn').onclick = e => { if (!ready) return; const m = !player.isMuted(); m ? player.mute() : player.unMute(); e.target.textContent = m ? '🔇 Sin sonido' : '🔊 Sonido'; };
@@ -861,7 +866,8 @@ setInterval(syncClock, 600000);
 const controlRoom = (params.get('control') || '').toUpperCase();
 const voteRoom = (params.get('votar') || '').toUpperCase();
 const viewRoom = (params.get('ver') || '').toUpperCase();
-if (/^[A-Z0-9]{4,8}$/.test(viewRoom)) runScreen(viewRoom);
+if (params.has('reloj')) runScreen(null, true);
+else if (/^[A-Z0-9]{4,8}$/.test(viewRoom)) runScreen(viewRoom);
 else if (/^[A-Z0-9]{4,8}$/.test(voteRoom)) runVoter(voteRoom);
 else if (/^[A-Z0-9]{4,8}$/.test(controlRoom)) runRemote(controlRoom);
 else if (params.has('pantalla')) runScreen();

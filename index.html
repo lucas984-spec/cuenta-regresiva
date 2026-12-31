@@ -134,6 +134,7 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 .songs .grip{touch-action:none;cursor:grab;font-size:22px;color:var(--mut);flex:none;width:44px}
 .songs .name{flex:1;min-width:0;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .songs li.drag{background:var(--line);border-color:var(--gold);box-shadow:0 8px 24px #000a}
+#screen.plain :is(#video,#micBtn,#showCtl,#gear,#board,#pair,#up,#ticker,#muteBtn){display:none}
 #screen.viewer :is(#pair,#micBtn,#showCtl,#gear,#board){display:none}
 </style>
 </head>
@@ -236,6 +237,6 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="app.js?v=12"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>
