@@ -90,7 +90,8 @@ function makeStudio(host, onDrop) {
     q('info').textContent = testing && left > 0 && left <= 5 ? String(Math.ceil(left)) : testing && left <= 0 && left > -3 ? '💥' : `${fmt(t)} · 💥 ${fmt(drop)}`;
     if (testing && left <= -6) { testing = false; player.pauseVideo(); }
   }, 100);
-  return { load, test, get drop() { return drop; }, get id() { return id; } };
+  const stop = () => { testing = false; if (ready) player.pauseVideo(); };
+  return { load, test, stop, get drop() { return drop; }, get id() { return id; } };
 }
 
 /* ---------- panel de control (tele y celu) ---------- */
@@ -946,18 +947,33 @@ function runVoter(room) {
   $('#propose').onclick = () => {
     const link = parseLink($('#proposeLink').value), out = $('#proposeMsg');
     if (!link?.id) { out.textContent = 'Pegá el link de un tema (no de una playlist).'; return; }
-    listen(link.id, 60); $('#send').hidden = false;
+    $('#savedMsg').hidden = true; listen(link.id, 60); $('#send').hidden = false;
     out.textContent = 'Escuchalo, marcá dónde explota y después proponelo.';
   };
   $('#send').onclick = () => {
     const out = $('#proposeMsg');
     if (!client.connected) { out.textContent = 'Sin conexión. Probá de nuevo.'; return; }
     client.publish(`cr2027/${room}/cmd`, JSON.stringify({ a: 'propose', id: studio.id, drop: studio.drop, who }));
-    $('#proposeLink').value = ''; out.textContent = 'Enviado. Tiene que aparecer en la lista de abajo.';
+    pending = studio.id;
+    studio.stop(); $('#guestStudio').hidden = true; $('#send').hidden = true;
+    $('#proposeLink').value = ''; out.textContent = 'En YouTube Music: Compartir → Copiar vínculo.';
+    notice('⏳ Guardando…');
+    clearTimeout(wait);
+    wait = setTimeout(() => { pending = null; notice('⚠️ No pude confirmar que se guardó. Fijate si está abajo. Cada persona puede proponer hasta 5 temas.'); }, 8000);
   };
+  let pending = null, wait = 0;
+  function notice(text) {
+    const el = $('#savedMsg'); el.textContent = text; el.hidden = false;
+    scrollTo({ top: 0, behavior: 'smooth' });
+  }
   client.on('connect', () => { msg.textContent = 'Buscando la tele…'; client.subscribe(`cr2027/${room}/state`); });
   client.on('message', (_, m) => {
     let s; try { s = JSON.parse(m.toString()); } catch { return; }
+    const saved = pending && s.list.find(x => x.id === pending && x.cand);
+    if (saved) {
+      pending = null; clearTimeout(wait);
+      notice(`✅ ¡Guardado! ${saved.title === 'Cargando…' ? 'Tu tema' : saved.title} ya está en la lista. Podés proponer otro.`);
+    }
     const mine = s.votes[who], cands = s.list.filter(x => x.cand);
     msg.textContent = !s.voting ? 'Proponé temas. La votación está cerrada por ahora.' : mine ? 'Voto enviado. Podés cambiarlo.' : 'Tocá tu favorita.';
     const next = JSON.stringify([cands.map(x => [x.id, x.title, x.drop]), mine, s.voting]);

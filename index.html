@@ -179,7 +179,7 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 </section>
 
 <section id="remote" hidden></section>
-<section id="voter" hidden><div class="panel"><h1>El tema de las 00</h1><input id="proposeLink" placeholder="Pegá el link de tu tema" autocomplete="off"><button class="main" id="propose">Escuchar y marcar</button><p class="mut" id="proposeMsg">En YouTube Music: Compartir → Copiar vínculo.</p><div id="guestStudio" hidden></div><button class="main" id="send" hidden>Proponer con este momento</button><p class="mut" id="voteMsg">Conectando…</p><ol id="voteList"></ol></div></section>
+<section id="voter" hidden><div class="panel"><h1>El tema de las 00</h1><div class="box" id="savedMsg" role="status" hidden></div><input id="proposeLink" placeholder="Pegá el link de tu tema" autocomplete="off"><button class="main" id="propose">Escuchar y marcar</button><p class="mut" id="proposeMsg">En YouTube Music: Compartir → Copiar vínculo.</p><div id="guestStudio" hidden></div><button class="main" id="send" hidden>Proponer con este momento</button><p class="mut" id="voteMsg">Conectando…</p><ol id="voteList"></ol></div></section>
 
 <template id="studioTpl">
 <div class="studio">
@@ -250,6 +250,6 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="app.js?v=18"></script>
+<script src="app.js?v=19"></script>
 </body>
 </html>
