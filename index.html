@@ -130,6 +130,9 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 .pad .big-play{width:104px;height:104px;font-size:44px}
 .vol{text-align:center;align-self:center;flex:.6}
 .add{display:flex;gap:8px}.add button{font-size:24px;padding:4px 18px}
+.panel,.box,.studio,ol{grid-template-columns:minmax(0,1fr)}
+.panel>*,.box>*,.studio>*,ol>li{min-width:0}
+#drawer,.panel{overflow-x:hidden}
 .songs li{display:flex;align-items:center;gap:6px;padding:4px}
 .songs li button{border:0;background:none;padding:8px;min-height:48px}
 .songs .grip{touch-action:none;cursor:grab;font-size:22px;color:var(--mut);flex:none;width:44px}
@@ -239,6 +242,6 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="app.js?v=16"></script>
+<script src="app.js?v=17"></script>
 </body>
 </html>
