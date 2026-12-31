@@ -1,0 +1,559 @@
+'use strict';
+const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+const REAL_TARGET = Date.parse('2027-01-01T00:00:00-03:00');
+const $ = (s, r = document) => r.querySelector(s);
+const params = new URLSearchParams(location.search);
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem('cr_' + k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('cr_' + k, JSON.stringify(v)); } catch {} }
+};
+const validId = id => /^[\w-]{11}$/.test(id);
+const fmt = s => { s = Math.max(0, s); const m = Math.floor(s / 60); return m + ':' + (s % 60).toFixed(1).padStart(4, '0').replace('.', ','); };
+function fmtCount(ms) {
+  const t = Math.ceil(ms / 1000), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
+  return [h, m, s].map(n => String(n).padStart(2, '0')).join(':');
+}
+
+/* ---------- hora real ---------- */
+let clockSkew = 0, clockSynced = false;
+async function syncClock() {
+  const samples = [];
+  for (let i = 0; i < 5; i++) {
+    try {
+      const a = Date.now();
+      const txt = await (await fetch('https://cloudflare.com/cdn-cgi/trace', { cache: 'no-store' })).text();
+      const b = Date.now();
+      const ts = parseFloat(/ts=([\d.]+)/.exec(txt)[1]) * 1000;
+      samples.push({ rtt: b - a, skew: ts - (a + b) / 2 });
+    } catch {}
+  }
+  if (samples.length) { samples.sort((x, y) => x.rtt - y.rtt); clockSkew = samples[0].skew; clockSynced = true; }
+}
+const realNow = () => Date.now() + clockSkew;
+
+/* ---------- links ---------- */
+function parseLink(text) {
+  const m = /https?:\/\/\S+/.exec(text.trim());
+  if (!m) return null;
+  let u; try { u = new URL(m[0]); } catch { return null; }
+  if (!/(^|\.)youtube\.com$|^youtu\.be$/.test(u.hostname)) return null;
+  const v = u.hostname === 'youtu.be' ? u.pathname.slice(1) : u.searchParams.get('v');
+  if (v && validId(v)) return { id: v };
+  const list = u.searchParams.get('list');
+  return list && /^[\w-]{10,}$/.test(list) ? { list } : null;
+}
+async function titleOf(id) {
+  try {
+    const r = await fetch('https://noembed.com/embed?url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id));
+    const j = await r.json();
+    if (j.title) return j.author_name ? `${j.title} · ${j.author_name.replace(/ - Topic$/, '')}` : j.title;
+  } catch {}
+  return 'Tema ' + id;
+}
+
+/* ---------- panel de control (tele y celu) ---------- */
+function buildPanel(container, send) {
+  container.replaceChildren($('#panelTpl').content.cloneNode(true));
+  const k = n => $(`[data-k="${n}"]`, container);
+  let lastList = '', holding = false, state = null;
+  const drop = k('drop'), fine = k('fine');
+  let base = 0;
+  const show = v => { k('boomTime').textContent = fmt(v); const d = state?.editDur || 300; k('boom').style.left = Math.min(100, v / d * 100) + '%'; };
+  drop.addEventListener('input', () => { holding = true; show(+drop.value); });
+  drop.addEventListener('change', () => { holding = false; send({ a: 'setdrop', v: +drop.value }); });
+  fine.addEventListener('input', () => { if (!holding) { base = state?.editDrop || 0; holding = true; } show(Math.max(0, base + +fine.value)); });
+  fine.addEventListener('change', () => { send({ a: 'setdrop', v: Math.max(0, base + +fine.value) }); fine.value = 0; holding = false; });
+  container.addEventListener('click', e => {
+    const b = e.target.closest('button[data-a]');
+    if (!b) return;
+    const a = b.dataset.a;
+    if (a === 'add') {
+      const link = parseLink(k('link').value);
+      if (!link) { k('status').textContent = 'Ese link no es de YouTube o YouTube Music.'; return; }
+      if (send({ a: 'add', ...link })) k('link').value = '';
+    } else send({ a, v: b.dataset.v !== undefined ? Number(b.dataset.v) : undefined, id: b.dataset.id });
+  });
+  return {
+    status(t) { k('status').textContent = t; },
+    render(s) {
+      k('count').textContent = s.party ? '¡Feliz 2027!' : fmtCount(s.left);
+      k('status').textContent = (s.rehearsal ? 'ENSAYO en curso. ' : '') + (s.error || (s.started ? 'Tele lista.' : 'Tocá “Empezar” en la tele.'));
+      const cur = s.list.find(x => x.id === s.current);
+      k('playing').textContent = cur ? `${s.paused ? 'En pausa' : 'Suena'}: ${cur.title} (${fmt(s.pos)})` : 'Nada sonando';
+      state = s;
+      const ed = s.list.find(x => x.id === s.editId), mid = s.list.find(x => x.id === s.midId);
+      k('midTools').hidden = !ed;
+      k('mid').textContent = ed ? `Editando: ${ed.title}. ${mid ? 'A las 00 va: ' + mid.title : ''}` : 'En la lista, tocá “Candidata” en los temas que quieras para las 00.';
+      if (ed) {
+        drop.max = s.editDur || 300;
+        if (!holding) { drop.value = s.editDrop; show(s.editDrop); }
+        k('head').style.left = (s.current === s.editId ? Math.min(100, s.pos / (s.editDur || 300) * 100) : 0) + '%';
+      }
+      if (!mid) k('mid').textContent += ' Todavía no hay tema elegido para las 00.';
+      const cands = s.list.filter(x => x.cand), n = tally(s);
+      k('tally').textContent = cands.length < 2 ? 'Marcá al menos 2 candidatas.' : (s.voting ? 'Votación abierta. ' : '') + cands.map(x => `${x.title}: ${n[x.id] || 0}`).join(' · ');
+      k('offset').textContent = `Adelanto actual: ${String(s.offset).replace('.', ',')} s`;
+      const sig = JSON.stringify([s.list, s.current, s.midId, s.editId]);
+      if (sig === lastList) return;
+      lastList = sig;
+      k('list').replaceChildren(...s.list.map(x => {
+        const li = document.createElement('li');
+        li.className = (x.id === s.current ? 'cur ' : '') + (x.cand ? 'mid' : '');
+        const name = document.createElement('span');
+        name.textContent = (x.id === s.midId ? '★ A las 00: ' : x.cand ? '💥 ' : '') + x.title + (x.cand ? ` (explota ${fmt(x.drop)})` : '') + (x.bad ? ' (no se puede reproducir acá)' : '');
+        const row = document.createElement('div'); row.className = 'row';
+        for (const [a, label] of [['play', 'Play'], ['cand', x.cand ? 'Editar' : 'Candidata'], ['setmid', 'A las 00'], ['uncand', 'No candidata'], ['up', '↑ Subir'], ['down', '↓ Bajar'], ['remove', 'Quitar']].filter(([a]) => a !== 'uncand' || x.cand)) {
+          const b = document.createElement('button'); b.dataset.a = a; b.dataset.id = x.id; b.textContent = label; row.append(b);
+        }
+        li.append(name, row); return li;
+      }));
+    }
+  };
+}
+
+function tally(s) {
+  const n = {};
+  for (const id of Object.values(s.votes || {})) n[id] = (n[id] || 0) + 1;
+  return n;
+}
+
+/* ---------- pantalla ---------- */
+function runScreen() {
+  $('#screen').hidden = false;
+  const room = store.get('room') || Math.random().toString(36).slice(2, 8).toUpperCase();
+  store.set('room', room);
+  $('#room').textContent = room;
+  const st = {
+    list: store.get('list', []), midId: store.get('midId', null), editId: store.get('editId', null), votes: store.get('votes', {}), voting: false,
+    offset: store.get('offset', 0), current: null, pos: 0, paused: false, started: false, error: ''
+  };
+  let player, lister, ready = false;
+  let preview = null, target = REAL_TARGET, midFired = false, rehearsal = false, fade = false, lastFix = 0, celebrateUntil = 0;
+  const save = () => ['list', 'midId', 'editId', 'votes', 'offset'].forEach(k => store.set(k, st[k]));
+  const now = () => realNow() + st.offset * 1000;
+  const item = id => st.list.find(x => x.id === id);
+
+  function play(id, at = 0) {
+    if (!ready || !st.started) return;
+    preview = null; st.current = id; st.paused = false; st.error = '';
+    player.setVolume(100);
+    player.loadVideoById({ videoId: id, startSeconds: Math.max(0, at) });
+  }
+  function next() {
+    const ok = st.list.filter(x => !x.bad && (x.id !== st.midId || x.id === st.current));
+    if (!ok.length) return;
+    const i = ok.findIndex(x => x.id === st.current);
+    const n = ok[(i + 1) % ok.length];
+    if (n.id !== st.midId) play(n.id);
+  }
+  function addSong(id) {
+    if (!validId(id) || item(id)) return;
+    const it = { id, title: 'Cargando…' };
+    st.list.push(it); save();
+    if (st.started && !st.current) play(id);
+    titleOf(id).then(t => { it.title = t.slice(0, 120); save(); publish(); });
+  }
+  function addPlaylist(list) {
+    if (!lister) { st.error = 'Primero tocá “Empezar” en la tele.'; return; }
+    lister.cuePlaylist({ listType: 'playlist', list });
+    let tries = 0;
+    const t = setInterval(() => {
+      const ids = lister.getPlaylist && lister.getPlaylist();
+      if (ids && ids.length) { clearInterval(t); ids.slice(0, 60).forEach(addSong); publish(); }
+      else if (++tries > 20) { clearInterval(t); st.error = 'No pude abrir la playlist. Revisá que sea pública o no listada.'; }
+    }, 500);
+  }
+  function resetRun() { target = REAL_TARGET; rehearsal = false; midFired = false; fade = false; celebrateUntil = 0; if (ready) player.setVolume(100); }
+
+  function cmd(c) {
+    if (!c || typeof c.a !== 'string') return;
+    const id = typeof c.id === 'string' && validId(c.id) ? c.id : null;
+    const v = Number.isFinite(c.v) ? c.v : 0;
+    switch (c.a) {
+      case 'add':
+        st.error = '';
+        if (id) addSong(id); else if (/^[\w-]{10,}$/.test(c.list || '')) addPlaylist(c.list);
+        break;
+      case 'play': if (item(id)) { play(id); } break;
+      case 'toggle':
+        if (!st.started) break;
+        if (!st.current) next();
+        else if (st.paused) { player.playVideo(); st.paused = false; }
+        else { player.pauseVideo(); st.paused = true; }
+        break;
+      case 'next': next(); break;
+      case 'remove': st.list = st.list.filter(x => x.id !== id); if (st.midId === id) st.midId = null; if (st.editId === id) st.editId = null; break;
+      case 'cand':
+        if (item(id)) { const it = item(id); it.cand = true; it.drop ??= 60; st.editId = id; }
+        break;
+      case 'uncand':
+        if (item(id)) {
+          item(id).cand = false;
+          if (st.midId === id) st.midId = null;
+          if (st.editId === id) st.editId = null;
+          for (const w in st.votes) if (st.votes[w] === id) delete st.votes[w];
+        }
+        break;
+      case 'setmid': if (item(id)) { const it = item(id); it.cand = true; it.drop ??= 60; st.midId = st.editId = id; midFired = now() >= target; } break;
+      case 'setdrop': if (item(st.editId)) item(st.editId).drop = Math.max(0, Math.round(v * 10) / 10); break;
+      case 'listen': if (st.editId) { resetRun(); play(st.editId); } break;
+      case 'preview':
+        if (item(st.editId) && st.started) { resetRun(); const d = item(st.editId).drop; play(st.editId, d - 8); preview = st.editId; }
+        break;
+      case 'mark':
+        if (st.current === st.editId && item(st.editId) && ready && !st.paused) item(st.editId).drop = Math.max(0, Math.round((player.getCurrentTime() - 0.2) * 10) / 10);
+        else st.error = 'Primero tocá “Escuchar todo”.';
+        break;
+      case 'rehearse':
+        if (item(st.midId) && st.started) {
+          rehearsal = true; midFired = false; fade = false; celebrateUntil = 0; preview = null;
+          player.pauseVideo(); st.paused = true;
+          target = now() + 16000;
+        } else st.error = 'Falta elegir el tema de las 00.';
+        break;
+      case 'cancel': resetRun(); preview = null; if (st.started) player.pauseVideo(); st.paused = true; break;
+      case 'voteOpen':
+        if (st.list.filter(x => x.cand).length >= 2) { st.voting = true; drawVoteQR(); } else st.error = 'Marcá al menos 2 candidatas.';
+        break;
+      case 'voteClose': {
+        const n = tally(st), best = st.list.filter(x => x.cand && n[x.id]).sort((p, q) => n[q.id] - n[p.id])[0];
+        st.voting = false;
+        if (best) { st.midId = st.editId = best.id; midFired = now() >= target; }
+        break;
+      }
+      case 'up': case 'down': {
+        const i = st.list.findIndex(x => x.id === id), j = i + (c.a === 'up' ? -1 : 1);
+        if (i >= 0 && st.list[j]) [st.list[i], st.list[j]] = [st.list[j], st.list[i]];
+        break;
+      }
+      case 'propose': {
+        if (!id || typeof c.who !== 'string' || !/^[a-z0-9]{6,12}$/.test(c.who)) break;
+        const known = item(id);
+        if (!known && (st.list.length >= 80 || st.list.filter(x => x.by === c.who).length >= 5)) break;
+        if (!known) addSong(id);
+        const it = item(id); it.cand = true; it.drop ??= 60; it.by ??= c.who;
+        break;
+      }
+      case 'voteReset': st.votes = {}; break;
+      case 'vote':
+        if (st.voting && item(id)?.cand && typeof c.who === 'string' && /^[a-z0-9]{6,12}$/.test(c.who) && (st.votes[c.who] || Object.keys(st.votes).length < 80)) st.votes[c.who] = id;
+        break;
+      case 'offset': st.offset = Math.max(-5, Math.min(10, st.offset + v)); break;
+    }
+    save(); publish();
+  }
+
+  /* red */
+  let broker = 0, client = null;
+  const panel = buildPanel($('#drawer'), c => { cmd(c); return true; });
+  function snapshot() {
+    const ed = item(st.editId);
+    return { ...st, editDrop: ed?.drop ?? 0, editDur: ed?.dur || 0, left: Math.max(0, target - now()), party: now() < celebrateUntil, rehearsal };
+  }
+  function publish() {
+    const s = snapshot();
+    panel.render(s);
+    renderBoard();
+    if (client && client.connected) client.publish(`cr2027/${room}/state`, JSON.stringify(s), { retain: true });
+  }
+  function drawVoteQR() {
+    $('#voteQr').replaceChildren();
+    if (window.QRCode) new QRCode($('#voteQr'), { text: `${location.origin}${location.pathname}?votar=${room}&b=${broker}`, width: 256, height: 256 });
+  }
+  let boardSig = '';
+  function renderBoard() {
+    $('#board').hidden = !st.voting;
+    const n = tally(st), cands = st.list.filter(x => x.cand), max = Math.max(1, ...Object.values(n));
+    const sig = JSON.stringify([cands.map(x => x.title), n]);
+    if (sig === boardSig) return;
+    boardSig = sig;
+    $('#bars').replaceChildren(...cands.map(x => {
+      const d = document.createElement('div'), t = document.createElement('div'), bar = document.createElement('div');
+      t.textContent = `${x.title}: ${n[x.id] || 0}`; bar.className = 'bar'; bar.style.width = (n[x.id] || 0) / max * 100 + '%';
+      d.append(t, bar); return d;
+    }));
+  }
+  function drawQR() {
+    for (const [sel, mode] of [['#qr', 'control'], ['#guestQr', 'votar']]) {
+      $(sel).replaceChildren();
+      if (window.QRCode) new QRCode($(sel), { text: `${location.origin}${location.pathname}?${mode}=${room}&b=${broker}`, width: 256, height: 256 });
+    }
+  }
+  function connect() {
+    drawQR();
+    if (!window.mqtt) { $('#net').textContent = 'Sin control remoto'; return; }
+    let was = false;
+    const c = client = mqtt.connect(BROKERS[broker], { connectTimeout: 6000, reconnectPeriod: 3000 });
+    c.on('connect', () => { was = true; $('#net').textContent = 'Listo para el celu'; c.subscribe(`cr2027/${room}/cmd`); publish(); });
+    c.on('message', (_, m) => { try { cmd(JSON.parse(m.toString())); } catch {} });
+    c.on('close', () => { $('#net').textContent = 'Reconectando…'; });
+    setTimeout(() => { if (!was && broker === 0) { c.end(true); broker = 1; connect(); } }, 8000);
+  }
+
+  /* YouTube */
+  window.onYouTubeIframeAPIReady = () => {
+    player = new YT.Player('yt', {
+      width: '100%', height: '100%',
+      playerVars: { playsinline: 1, controls: 0, rel: 0, origin: location.origin },
+      events: {
+        onReady: () => { ready = true; },
+        onStateChange: e => {
+          if (e.data === YT.PlayerState.ENDED && !(rehearsal && !midFired)) { next(); }
+          if (e.data === YT.PlayerState.PLAYING) st.paused = false;
+        },
+        onError: () => { const it = item(st.current); if (it) it.bad = true; st.error = 'Un tema no se puede reproducir acá. Elegí otra versión.'; if (st.current !== st.midId) next(); save(); }
+      }
+    });
+    const d = document.createElement('div'); d.id = 'lister';
+    const hide = document.createElement('div'); hide.style.cssText = 'position:absolute;left:-9999px;width:200px;height:200px';
+    hide.append(d); document.body.append(hide);
+    lister = new YT.Player('lister', { width: 200, height: 200 });
+  };
+  const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.append(s);
+
+  let wake;
+  const keepAwake = async () => { try { wake = await navigator.wakeLock.request('screen'); } catch {} };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && st.started) { keepAwake(); syncClock(); } });
+  $('#pin').value = store.get('pin', '');
+  $('#startBtn').onclick = async () => {
+    if (!ready) { $('#start p').textContent = 'YouTube todavía está cargando. Probá de nuevo en unos segundos.'; return; }
+    const pin = $('#pin').value.trim(), out = $('#start p');
+    out.textContent = 'Verificando la clave…';
+    try { await dancers.unlock(pin); } catch { out.textContent = 'Clave incorrecta, o no se pudo cargar. Probá de nuevo.'; return; }
+    store.set('pin', pin);
+    st.started = true; $('#start').hidden = true; keepAwake(); publish();
+  };
+  $('#startBtn').focus();
+  $('#gear').onclick = () => { $('#drawer').hidden = !$('#drawer').hidden; };
+  $('#full').onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); };
+
+  /* reloj y disparo del tema */
+  setInterval(() => {
+    const t = now(), left = target - t;
+    if (!item(st.midId) && left > 0 && left < 360000 && !rehearsal) {
+      const n = tally(st), best = st.list.filter(x => x.cand && !x.bad).sort((p, q) => (n[q.id] || 0) - (n[p.id] || 0))[0];
+      if (best) { st.midId = best.id; st.voting = false; save(); }
+    }
+    const mid = item(st.midId);
+    const pv = item(preview), boom = $('#boomFx');
+    boom.hidden = true;
+    if (pv && ready) {
+      const d = pv.drop - player.getCurrentTime();
+      if (d > 0 && d <= 5) { boom.hidden = false; boom.textContent = Math.ceil(d); }
+      else if (d <= 0 && d > -3) { boom.hidden = false; boom.textContent = '💥'; }
+      else if (d <= -8) { preview = null; next(); }
+    }
+    if (mid && !mid.bad && st.started && ready) {
+      const startAt = target - mid.drop * 1000;
+      const toStart = startAt - t;
+      // En el ensayo arrancamos 15 s antes del golpe, o desde el principio.
+      if (!midFired && toStart > 0 && toStart < 4000 && st.current !== st.midId && !st.paused) { fade = true; player.setVolume(Math.round(100 * toStart / 4000)); }
+      if (!midFired && toStart <= 0 && left > -5000) { midFired = true; fade = false; play(st.midId, -toStart / 1000); lastFix = Date.now(); }
+      // Corrige atrasos por carga; no toca nada en los últimos 4 s para no cortar el golpe.
+      if (midFired && st.current === st.midId && !st.paused && left > 4000 && Date.now() - lastFix > 2500 && player.getPlayerState() === 1) {
+        const want = (t - startAt) / 1000;
+        if (Math.abs(player.getCurrentTime() - want) > 0.35) { player.seekTo(want + 0.1, true); lastFix = Date.now(); }
+      }
+    }
+    if (left <= 0 && !celebrateUntil) celebrateUntil = target + (rehearsal ? 12000 : 3600000);
+    if (rehearsal && celebrateUntil && t > celebrateUntil) { resetRun(); }
+    const party = t < celebrateUntil || (!rehearsal && left <= 0);
+    const c = $('#count');
+    c.className = party ? 'party' : left <= 10000 ? 'final' : '';
+    c.textContent = party ? '¡Feliz 2027!' : left <= 10000 ? Math.ceil(left / 1000) : fmtCount(left);
+    $('#label').textContent = party ? '' : rehearsal ? 'ENSAYO' : 'Falta para el 2027';
+    $('#clock').textContent = new Date(t).toLocaleTimeString('es-AR', { hour12: false, timeZone: 'America/Argentina/Buenos_Aires' }) + (clockSynced ? '' : ' (hora del equipo)');
+    $('#now').textContent = st.current && !st.paused ? '♪ ' + (item(st.current)?.title || '') : '';
+    party ? fireworks.on() : fireworks.off();
+    dancers.set(party ? 'all' : st.current && !st.paused && left > 10000 ? 'some' : '');
+    scenes.set(!party && !!st.current && !st.paused && left > 10000);
+  }, 50);
+  setInterval(() => { if (ready && player.getCurrentTime) st.pos = player.getCurrentTime() || 0; const it = item(st.current), dur = player.getDuration?.(); if (it && dur > 0) it.dur = Math.round(dur); publish(); }, 500);
+  connect();
+}
+
+/* ---------- fuegos artificiales ---------- */
+const fireworks = (() => {
+  let running = false, parts = [], frame = 0;
+  function loop() {
+    const c = $('#fx'), g = c.getContext('2d');
+    if (c.width !== innerWidth || c.height !== innerHeight) { c.width = innerWidth; c.height = innerHeight; }
+    g.clearRect(0, 0, c.width, c.height);
+    if (!running) { parts = []; return; }
+    if (frame++ % 22 === 0) {
+      const x = c.width * (0.1 + Math.random() * 0.8), y = c.height * (0.1 + Math.random() * 0.5), hue = Math.random() * 360;
+      for (let i = 0; i < 60; i++) {
+        const a = i / 60 * 6.283, v = 2 + Math.random() * 4;
+        parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, hue, life: 70 });
+      }
+    }
+    parts = parts.filter(p => p.life-- > 0);
+    for (const p of parts) {
+      p.x += p.vx; p.y += p.vy; p.vy += 0.05; p.vx *= 0.98; p.vy *= 0.98;
+      g.fillStyle = `hsla(${p.hue},100%,65%,${p.life / 70})`;
+      g.fillRect(p.x, p.y, 5, 5);
+    }
+    requestAnimationFrame(loop);
+  }
+  return {
+    on() { if (!running && !matchMedia('(prefers-reduced-motion: reduce)').matches) { running = true; loop(); } },
+    off() { running = false; }
+  };
+})();
+
+/* ---------- animaciones mientras suena la música ---------- */
+const scenes = (() => {
+  const cv = document.createElement('canvas');
+  cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+  const g = cv.getContext('2d'), kinds = ['confeti', 'globos', 'notas', 'luces'];
+  let running = false, kind = '', until = 0, bits = [];
+  const hue = () => Math.random() * 360;
+  function pick(t) {
+    const others = kinds.filter(k => k !== kind);
+    kind = others[Math.floor(Math.random() * others.length)];
+    until = t + 20000;
+    const n = { confeti: 140, globos: 16, notas: 24, luces: 5 }[kind];
+    bits = Array.from({ length: n }, (_, i) => ({ x: Math.random(), y: Math.random(), v: 0.5 + Math.random(), h: hue(), p: Math.random() * 6.28, i }));
+  }
+  function loop(t) {
+    if (!running) { g.clearRect(0, 0, cv.width, cv.height); return; }
+    if (cv.width !== innerWidth || cv.height !== innerHeight) { cv.width = innerWidth; cv.height = innerHeight; }
+    const W = cv.width, H = cv.height, u = H / 100;
+    if (t > until) pick(t);
+    g.clearRect(0, 0, W, H);
+    for (const b of bits) {
+      const sway = Math.sin(t / 600 + b.p);
+      if (kind === 'confeti') {
+        const y = (b.y + t / 9000 * b.v) % 1 * H;
+        g.fillStyle = `hsl(${b.h},90%,65%)`; g.fillRect(b.x * W + sway * 3 * u, y, 1.2 * u, (0.4 + Math.abs(sway)) * u);
+      } else if (kind === 'globos') {
+        const y = H * 1.15 - (b.y + t / 16000 * b.v) % 1 * H * 1.3, x = b.x * W + sway * 2 * u;
+        g.fillStyle = `hsla(${b.h},85%,62%,.75)`; g.beginPath(); g.ellipse(x, y, 3.5 * u, 4.5 * u, 0, 0, 6.29); g.fill();
+        g.strokeStyle = '#a7a1d6'; g.beginPath(); g.moveTo(x, y + 4.5 * u); g.lineTo(x + sway * u, y + 12 * u); g.stroke();
+      } else if (kind === 'notas') {
+        const y = H - (b.y + t / 11000 * b.v) % 1 * H, x = b.x * W + sway * 4 * u;
+        g.fillStyle = `hsla(${b.h},90%,70%,.85)`; g.font = `${(4 + b.v * 3) * u}px sans-serif`; g.fillText(b.i % 2 ? '♪' : '♫', x, y);
+      } else {
+        const x = (b.i + 0.5) / 5 * W, to = x + Math.sin(t / 900 * b.v + b.p) * W * 0.25;
+        g.fillStyle = `hsla(${(b.h + t / 30) % 360},95%,60%,.18)`; g.beginPath(); g.moveTo(x, 0); g.lineTo(to - 9 * u, H); g.lineTo(to + 9 * u, H); g.fill();
+      }
+    }
+    requestAnimationFrame(loop);
+  }
+  return {
+    set(on) {
+      if (on && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      if (on && !running) { if (!cv.isConnected) $('#screen').prepend(cv); running = true; requestAnimationFrame(loop); }
+      else if (!on) running = false;
+    }
+  };
+})();
+
+/* ---------- la familia bailando ---------- */
+const dancers = (() => {
+  const TOTAL = 12, pics = {}, src = (n, p) => pics[`p${n}-${p}`];
+  let box, mode = '', until = 0, timer = 0, beat = 0;
+  function cast(count) {
+    const all = Array.from({ length: TOTAL }, (_, i) => i + 1).sort(() => Math.random() - 0.5).slice(0, count);
+    box.replaceChildren(...all.map(n => { const img = document.createElement('img'); img.alt = ''; img.dataset.n = n; img.src = src(n, 1); return img; }));
+    until = Date.now() + 16000;
+  }
+  function step() {
+    beat++;
+    if (mode === 'some' && Date.now() > until) cast(5);
+    [...box.children].forEach((img, i) => {
+      const pose = beat % 2 ? 1 : 2 + Math.floor((beat / 2 + i) % 2);
+      img.src = src(img.dataset.n, pose);
+      img.style.transform = Math.floor(beat / 8 + i) % 2 ? 'scaleX(-1)' : '';
+    });
+  }
+  return {
+    // Los dibujos están cifrados: sin la clave correcta no se pueden leer.
+    async unlock(pin) {
+      const buf = new Uint8Array(await (await fetch('personajes.bin')).arrayBuffer());
+      const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveKey']);
+      const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: buf.slice(0, 16), iterations: 600000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(16, 28) }, key, buf.slice(28));
+      for (const [k, v] of Object.entries(JSON.parse(new TextDecoder().decode(plain)))) pics[k] = 'data:image/webp;base64,' + v;
+    },
+    set(next) {
+      if (next === mode) return;
+      mode = next;
+      if (!box) { box = document.createElement('div'); box.id = 'dancers'; $('#screen').append(box); }
+      box.className = mode;
+      $('#screen').classList.toggle('fiesta', mode === 'all');
+      clearInterval(timer); box.replaceChildren();
+      if (mode) { cast(mode === 'all' ? TOTAL : 5); timer = setInterval(step, 480); }
+    }
+  };
+})();
+
+/* ---------- control remoto ---------- */
+function runRemote(room) {
+  const root = $('#remote'); root.hidden = false;
+  const broker = BROKERS[Number(params.get('b'))] || BROKERS[0];
+  let client = null, lastSeen = 0;
+  const panel = buildPanel(root, c => {
+    if (!client?.connected || Date.now() - lastSeen > 5000) { panel.status('La tele no responde. Revisá que la página siga abierta.'); return false; }
+    client.publish(`cr2027/${room}/cmd`, JSON.stringify(c));
+    return true;
+  });
+  if (!window.mqtt) { panel.status('No cargó la conexión. Revisá internet y recargá.'); return; }
+  client = mqtt.connect(broker, { reconnectPeriod: 2000 });
+  client.on('connect', () => { panel.status('Buscando la tele…'); client.subscribe(`cr2027/${room}/state`); });
+  client.on('message', (_, m, packet) => {
+    try { const s = JSON.parse(m.toString()); if (!packet.retain) lastSeen = Date.now(); panel.render(s); } catch {}
+  });
+  setInterval(() => { if (lastSeen && Date.now() - lastSeen > 5000) panel.status('Se perdió la tele. Revisá que la página siga abierta.'); }, 2000);
+}
+
+/* ---------- votación ---------- */
+function runVoter(room) {
+  $('#voter').hidden = false;
+  const msg = $('#voteMsg');
+  if (!window.mqtt) { msg.textContent = 'No cargó la conexión. Recargá la página.'; return; }
+  const who = store.get('who') || Math.random().toString(36).slice(2, 10).padEnd(8, '0');
+  store.set('who', who);
+  const client = mqtt.connect(BROKERS[Number(params.get('b'))] || BROKERS[0], { reconnectPeriod: 2000 });
+  let sig = '';
+  $('#propose').onclick = () => {
+    const link = parseLink($('#proposeLink').value), out = $('#proposeMsg');
+    if (!link?.id) { out.textContent = 'Pegá el link de un tema (no de una playlist).'; return; }
+    if (!client.connected) { out.textContent = 'Sin conexión. Probá de nuevo.'; return; }
+    client.publish(`cr2027/${room}/cmd`, JSON.stringify({ a: 'propose', id: link.id, who }));
+    $('#proposeLink').value = ''; out.textContent = 'Enviado. Tiene que aparecer en la lista de abajo.';
+  };
+  client.on('connect', () => { msg.textContent = 'Buscando la tele…'; client.subscribe(`cr2027/${room}/state`); });
+  client.on('message', (_, m) => {
+    let s; try { s = JSON.parse(m.toString()); } catch { return; }
+    const mine = s.votes[who], cands = s.list.filter(x => x.cand);
+    msg.textContent = !s.voting ? 'Proponé temas. La votación está cerrada por ahora.' : mine ? 'Voto enviado. Podés cambiarlo.' : 'Tocá tu favorita.';
+    const next = JSON.stringify([cands.map(x => [x.id, x.title]), mine, s.voting]);
+    if (next === sig) return;
+    sig = next;
+    $('#voteList').replaceChildren(...cands.map(x => {
+      const li = document.createElement('li'), b = document.createElement('button');
+      b.textContent = (x.id === mine ? '✔ ' : '') + x.title; b.disabled = !s.voting;
+      if (x.id === mine) b.className = 'main';
+      b.onclick = () => client.publish(`cr2027/${room}/cmd`, JSON.stringify({ a: 'vote', id: x.id, who }));
+      li.append(b); return li;
+    }));
+  });
+}
+
+/* ---------- arranque ---------- */
+syncClock();
+setInterval(syncClock, 600000);
+const controlRoom = (params.get('control') || '').toUpperCase();
+const voteRoom = (params.get('votar') || '').toUpperCase();
+if (/^[A-Z0-9]{4,8}$/.test(voteRoom)) runVoter(voteRoom);
+else if (/^[A-Z0-9]{4,8}$/.test(controlRoom)) runRemote(controlRoom);
+else if (params.has('pantalla')) runScreen();
+else {
+  $('#home').hidden = false;
+  $('#goScreen').onclick = () => { location.search = '?pantalla'; };
+  $('#goRemote').onclick = () => {
+    const c = $('#code').value.trim().toUpperCase();
+    if (/^[A-Z0-9]{4,8}$/.test(c)) location.search = '?control=' + c; else $('#code').focus();
+  };
+}

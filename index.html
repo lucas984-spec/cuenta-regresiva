@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Cuenta regresiva 2027</title>
+<style>
+:root{--bg:#0b0a1f;--card:#17153a;--line:#322e6b;--ink:#f6f3ff;--mut:#a7a1d6;--gold:#ffd166;--pink:#ff5d8f}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100%}
+button,input{font:inherit;color:inherit}
+button{background:var(--card);border:2px solid var(--line);border-radius:12px;padding:12px 16px;cursor:pointer;min-height:48px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button.main{background:var(--gold);border-color:var(--gold);color:#241a00;font-weight:700}
+button.hot{background:var(--pink);border-color:var(--pink);color:#2b0010;font-weight:800}
+input{width:100%;background:#0f0e2b;border:2px solid var(--line);border-radius:12px;padding:12px}
+[hidden]{display:none!important}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}
+.mut{color:var(--mut)}
+#home{max-width:460px;margin:0 auto;padding:12vh 20px;display:grid;gap:14px;text-align:center}
+#screen{height:100vh;overflow:hidden;position:relative}
+#fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+#stage{position:relative;z-index:2;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:2vh 3vw 24vh}
+#label{font-size:4vmin;color:var(--mut)}
+#count{font-weight:800;font-size:min(19vw,34vh);line-height:1.05;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+#count.final{font-size:min(50vw,56vh);color:var(--gold)}
+#count.party{font-size:min(14vw,30vh);color:var(--gold)}
+#clock{font-size:3.2vmin;color:var(--mut)}
+#now{font-size:3.6vmin;margin-top:2vh;max-width:90vw;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#video{position:absolute;z-index:3;left:2vw;bottom:2vh;width:max(220px,22vw);aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000}
+#video iframe,#video>div{width:100%;height:100%}
+#pair{position:absolute;z-index:3;right:2vw;bottom:2vh;text-align:center;font-size:2.2vmin}
+.qrs{display:flex;gap:2vw}
+.qr{background:#fff;padding:8px;border-radius:10px;width:max(120px,18vh);height:max(120px,18vh);margin:auto}
+.qr img,.qr canvas{width:100%!important;height:100%!important}
+#corner{position:absolute;z-index:4;top:12px;right:12px;display:flex;gap:8px}
+#corner button{opacity:.7;min-height:40px;padding:6px 12px}
+#start{position:absolute;inset:0;z-index:6;background:rgba(11,10,31,.96);display:flex;flex-direction:column;gap:20px;align-items:center;justify-content:center;text-align:center;padding:20px}
+#start button{font-size:28px;padding:20px 48px}
+.panel{max-width:560px;margin:0 auto;padding:16px;display:grid;gap:14px}
+#drawer{position:absolute;z-index:5;top:0;bottom:0;right:0;width:min(100%,480px);overflow:auto;background:var(--bg);border-left:2px solid var(--line)}
+.box{background:var(--card);border-radius:16px;padding:14px;display:grid;gap:10px}
+.box h2{margin:0;font-size:18px}
+ol{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+li{border:2px solid var(--line);border-radius:12px;padding:10px;display:grid;gap:8px}
+li.cur{border-color:var(--gold)}li.mid{border-color:var(--pink)}
+li span{overflow-wrap:anywhere}
+li button{min-height:40px;padding:6px 10px}
+.big{font-size:34px;font-weight:800;text-align:center;font-variant-numeric:tabular-nums}
+.track{position:relative;height:56px;border-radius:12px;margin:30px 14px 8px;background:linear-gradient(90deg,#3b2f8f,#ff5d8f,#ffd166)}
+.track i{position:absolute;top:-6px;bottom:-6px;width:4px;margin-left:-2px;background:#fff}
+.track b{position:absolute;top:-30px;transform:translateX(-50%);font-size:28px}
+input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
+#boomFx{position:absolute;z-index:3;left:0;right:0;bottom:3vh;text-align:center;font-size:14vmin;font-weight:800;color:var(--pink);pointer-events:none}
+#board{position:absolute;z-index:4;inset:8vh 4vw 26vh;background:var(--card);border-radius:24px;padding:3vh 3vw;overflow:auto;font-size:3vmin}
+#board h2{margin:0 0 2vh;font-size:5vmin}
+#bars{margin-right:26vh;display:grid;gap:2vh}
+.bar{height:2.4vh;border-radius:8px;background:var(--pink);min-width:6px}
+.vqr{position:absolute;right:3vw;top:12vh;text-align:center}
+#voteQr{background:#fff;padding:8px;border-radius:10px;width:22vh;height:22vh}
+#voteQr img,#voteQr canvas{width:100%!important;height:100%!important}
+#voteList button{width:100%;text-align:left}
+#dancers{position:absolute;z-index:2;left:25vw;right:25vw;bottom:0;display:flex;justify-content:center;align-items:flex-end;pointer-events:none}
+#dancers img{height:27vh;width:20%;object-fit:contain;object-position:bottom}
+#dancers.all{left:0;right:0}
+#dancers.all img{height:32vh;width:8.33%;min-width:0}
+.fiesta #pair,.fiesta #video{opacity:0}
+@media (max-width:700px){#dancers{left:0!important;right:0!important}#pair{display:none}}
+</style>
+</head>
+<body>
+
+<section id="home" hidden>
+  <h1>Cuenta regresiva 2027</h1>
+  <button class="main" id="goScreen">Usar este equipo como pantalla</button>
+  <p class="mut">En la tele, tocá ese botón. Después escaneá el QR con el celu.</p>
+  <input id="code" placeholder="Código de la tele (si no usás el QR)" autocapitalize="characters" autocomplete="off">
+  <button id="goRemote">Usar como control remoto</button>
+</section>
+
+<section id="screen" hidden>
+  <canvas id="fx"></canvas>
+  <div id="stage">
+    <div id="label">Falta para el 2027</div>
+    <div id="count">--:--:--</div>
+    <div id="clock"></div>
+    <div id="now"></div>
+  </div>
+  <div id="boomFx" hidden></div>
+  <div id="board" hidden><h2>¿Qué tema suena a las 00?</h2><div id="bars"></div><div class="vqr"><div id="voteQr"></div><div>Escaneá para votar</div></div></div>
+  <div id="video"><div id="yt"></div></div>
+  <div id="pair"><div class="qrs"><div><div class="qr" id="guestQr"></div>Proponé y votá</div><div><div class="qr" id="qr"></div>Control: <b id="room"></b></div></div><div id="net" class="mut">Conectando…</div></div>
+  <div id="corner"><button id="full">Pantalla completa</button><button id="gear">Controles</button></div>
+  <div id="drawer" hidden></div>
+  <div id="start"><h1>Cuenta regresiva 2027</h1><input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Clave" aria-label="Clave" style="max-width:260px;text-align:center;font-size:24px"><button class="main" id="startBtn">Empezar</button><p class="mut">Hace falta tocarlo una vez para que suene la música.</p></div>
+</section>
+
+<section id="remote" hidden></section>
+<section id="voter" hidden><div class="panel"><h1>El tema de las 00</h1><input id="proposeLink" placeholder="Pegá el link de tu tema" autocomplete="off"><button class="main" id="propose">Proponer</button><p class="mut" id="proposeMsg">En YouTube Music: Compartir → Copiar vínculo.</p><p class="mut" id="voteMsg">Conectando…</p><ol id="voteList"></ol></div></section>
+
+<template id="panelTpl">
+<div class="panel">
+  <div class="box"><div class="big" data-k="count">--:--:--</div><div class="mut" data-k="status" role="status">Conectando…</div></div>
+  <div class="box">
+    <h2>Agregar música</h2>
+    <input data-k="link" placeholder="Pegá un link de tema o playlist" autocomplete="off">
+    <button class="main" data-a="add">Agregar</button>
+    <div class="mut">En YouTube Music: Compartir → Copiar vínculo.</div>
+  </div>
+  <div class="box">
+    <h2>Reproducción</h2>
+    <div data-k="playing">Nada sonando</div>
+    <div class="row"><button data-a="toggle">Play / Pausa</button><button data-a="next">Siguiente</button></div>
+  </div>
+  <div class="box">
+    <h2>Momento de la explosión</h2>
+    <div data-k="mid">En la lista, tocá “Candidata” en los temas que quieras para las 00.</div>
+    <div data-k="midTools" hidden>
+      <div class="track" data-k="track"><i data-k="head"></i><b data-k="boom">💥</b></div>
+      <input type="range" data-k="drop" min="0" max="300" step="0.5" aria-label="Momento de la explosión en todo el tema">
+      <div class="big" data-k="boomTime"></div>
+      <label class="mut">Ajuste fino (10 s para cada lado)<input type="range" data-k="fine" min="-10" max="10" step="0.1" value="0"></label>
+      <div class="row"><button data-a="listen">Escuchar todo</button><button class="hot" data-a="mark">¡Acá explota!</button></div>
+      <div class="row"><button class="main" data-a="preview">Probar la explosión</button><button data-a="rehearse">Ensayar el 00</button><button data-a="cancel">Cortar</button></div>
+    </div>
+  </div>
+  <div class="box">
+    <h2>Votación de la cena</h2>
+    <div data-k="tally" class="mut">Marcá al menos 2 candidatas.</div>
+    <div class="row"><button class="main" data-a="voteOpen">Abrir votación</button><button data-a="voteClose">Cerrar y usar ganadora</button></div>
+    <div class="row"><button data-a="voteReset">Borrar votos</button></div>
+  </div>
+  <div class="box"><h2>Lista</h2><ol data-k="list"></ol></div>
+  <div class="box">
+    <h2>Ajuste de retraso de la tele</h2>
+    <div data-k="offset"></div>
+    <div class="row"><button data-a="offset" data-v="-0.25">Atrasar</button><button data-a="offset" data-v="0.25">Adelantar</button></div>
+    <div class="mut">Si la tele muestra todo tarde (al duplicar pantalla), tocá Adelantar.</div>
+  </div>
+</div>
+</template>
+
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
