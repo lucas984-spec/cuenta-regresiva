@@ -123,7 +123,7 @@ function buildPanel(container, send) {
   const drop = () => {
     if (!dragging) return;
     const li = dragging; dragging = null; li.classList.remove('drag');
-    send({ a: 'move', id: li.dataset.id, v: [...list.children].indexOf(li) });
+    send({ a: 'move', id: li.dataset.id, before: li.nextElementSibling?.dataset.id, after: li.previousElementSibling?.dataset.id });
     lastList = '';
   };
   list.addEventListener('pointerup', drop);
@@ -141,11 +141,20 @@ function buildPanel(container, send) {
     if (!b) return;
     const a = b.dataset.a;
     if (a === 'share') share();
-    else if (a === 'add') {
+    else if (a === 'folder') send({ a, name: b.dataset.name });
+    else if (a === 'newlist') {
+      const name = prompt('Nombre de la lista nueva:')?.trim();
+      if (name) send({ a, name });
+    } else if (a === 'renlist') {
+      const to = prompt('Nuevo nombre:', state.active)?.trim();
+      if (to) send({ a, name: state.active, to });
+    } else if (a === 'dellist') {
+      if (confirm(`¿Borrar la lista “${state.active}” y sus temas?`)) send({ a, name: state.active });
+    } else if (a === 'add') {
       const found = k('link').value.match(/https?:\/\/(?:(?!https?:\/\/)[^\s,;<>])+/g) || [];
       const links = found.map(parseLink).filter(Boolean);
       if (!links.length) { k('status').textContent = 'Ese link no es de YouTube o YouTube Music.'; return; }
-      if (links.map(l => send({ a: 'add', ...l })).every(Boolean)) {
+      if (links.map(l => send({ a: 'add', ...l, g: state?.active || undefined })).every(Boolean)) {
         k('link').value = '';
         const skipped = found.length - links.length;
         k('status').textContent = `Enviados ${links.length} links, van apareciendo en la lista.` + (skipped ? ` ${skipped} no eran de YouTube.` : '');
@@ -157,6 +166,13 @@ function buildPanel(container, send) {
     } else if (a === 'mark') send({ a, t: realNow() });
     else if (a === 'cand') { if (send({ a, id: b.dataset.id })) go('doce'); }
     else send({ a, v: b.dataset.v !== undefined ? Number(b.dataset.v) : undefined, id: b.dataset.id });
+  });
+  list.addEventListener('change', e => {
+    if (e.target.tagName !== 'SELECT' || !e.target.value) return;
+    let to = e.target.value;
+    if (to === '+') to = prompt('Nombre de la lista nueva:')?.trim();
+    if (to) send({ a: 'tolist', id: e.target.dataset.id, to });
+    e.target.value = '';
   });
   return {
     status(t) { k('status').textContent = t; },
@@ -178,7 +194,7 @@ function buildPanel(container, send) {
       const cands = s.list.filter(x => x.cand), n = tally(s);
       k('tally').textContent = cands.length < 2 ? 'Marcá al menos 2 candidatas.' : (s.voting ? 'Votación abierta. ' : '') + cands.map(x => `${x.title}: ${n[x.id] || 0}`).join(' · ');
       k('offset').textContent = `Adelanto actual: ${String(s.offset).replace('.', ',')} s`;
-      const sig = JSON.stringify([s.list, s.current, s.midId, s.editId]);
+      const sig = JSON.stringify([s.list, s.current, s.midId, s.editId, s.lists, s.active]);
       if (sig === lastList || dragging) return;
       lastList = sig;
       const row = (x, text, cls, actions) => {
@@ -190,7 +206,19 @@ function buildPanel(container, send) {
         }
         li.append(name, bar); return li;
       };
-      list.replaceChildren(...s.list.map(x => {
+      const names = listNames(s);
+      const chip = (a, text, name, on) => {
+        const b = document.createElement('button'); b.dataset.a = a; b.textContent = text;
+        if (name !== undefined) { b.dataset.name = name; b.setAttribute('aria-pressed', on); }
+        return b;
+      };
+      k('folders').replaceChildren(
+        chip('folder', `Todas (${s.list.length})`, '', !s.active),
+        ...names.map(n => chip('folder', `${n} (${s.list.filter(x => groupOf(x) === n).length})`, n, s.active === n)),
+        chip('newlist', '＋ Lista'));
+      k('folderHint').textContent = s.active ? `Suena solo “${s.active}” (desde el próximo tema o con ⏭). Lo que pegues entra acá.` : 'Suena todo. Cada playlist que pegues acá queda en su propia lista.';
+      k('folderTools').hidden = !s.active || s.active === 'General';
+      list.replaceChildren(...s.list.filter(x => inList(s, x)).map(x => {
         const li = document.createElement('li'); li.dataset.id = x.id; li.className = x.id === s.current ? 'cur' : '';
         const btn = (cls, a, text, label) => {
           const b = document.createElement('button'); b.className = cls; b.textContent = text;
@@ -198,9 +226,14 @@ function buildPanel(container, send) {
           if (label) b.setAttribute('aria-label', label);
           return b;
         };
+        const folder = document.createElement('label'); folder.className = 'folder'; folder.textContent = '📁';
+        const sel = document.createElement('select'); sel.dataset.id = x.id; sel.setAttribute('aria-label', 'Mover a otra lista');
+        sel.append(new Option('Mover a…', ''), ...names.filter(n => n !== groupOf(x)).map(n => new Option(n, n)), new Option('＋ Lista nueva', '+'));
+        folder.append(sel);
         li.append(
           btn('grip', '', '☰', 'Arrastrar para ordenar'),
           btn('name', 'play', (x.id === s.current ? '♪ ' : '') + (x.id === s.midId ? '🎆 ' : '') + x.title + (x.bad ? ' (no disponible)' : '')),
+          folder,
           btn('', 'cand', x.cand ? '🌟' : '☆', 'Para las 00'),
           btn('', 'remove', '✕', 'Quitar'));
         return li;
@@ -211,6 +244,15 @@ function buildPanel(container, send) {
         [['cand', 'Ajustar momento'], ['setmid', 'Elegir'], ['uncand', 'Sacar']])));
     }
   };
+}
+
+const groupOf = x => x.g || 'General';
+const inList = (s, x) => !s.active || groupOf(x) === s.active;
+function listNames(s) {
+  const names = new Set(s.lists || []);
+  for (const x of s.list) if (x.g) names.add(x.g);
+  if (names.size && s.list.some(x => !x.g)) names.add('General');
+  return [...names];
 }
 
 function tally(s) {
@@ -232,12 +274,12 @@ function runScreen(viewRoom, plain = false) {
   $('#room').textContent = room;
   const st = {
     list: store.get('list', []), midId: store.get('midId', null), editId: store.get('editId', null), votes: store.get('votes', {}), voting: false,
-    chars: store.get('chars', true), vol: store.get('vol', 100), offset: store.get('offset', 0), lag: store.get('lag', 0), current: null, pos: 0, paused: false, started: false, error: ''
+    lists: store.get('lists', []), active: store.get('active', ''), chars: store.get('chars', true), vol: store.get('vol', 100), offset: store.get('offset', 0), lag: store.get('lag', 0), current: null, pos: 0, paused: false, started: false, error: ''
   };
   if (viewer) Object.assign(st, { list: [], midId: null, editId: null, votes: {}, vol: 100, offset: 0, lag: 0 });
   let player, lister, ready = false, host = null;
   let replay = 0, preview = null, target = REAL_TARGET, midFired = false, rehearsal = false, fade = false, lastFix = 0, celebrateUntil = 0;
-  const save = () => !viewer && ['list', 'midId', 'editId', 'votes', 'vol', 'offset', 'lag'].forEach(k => store.set(k, st[k]));
+  const save = () => !viewer && ['list', 'lists', 'active', 'midId', 'editId', 'votes', 'vol', 'offset', 'lag'].forEach(k => store.set(k, st[k]));
   const now = () => realNow() + st.offset * 1000;
   const item = id => st.list.find(x => x.id === id);
 
@@ -248,15 +290,21 @@ function runScreen(viewRoom, plain = false) {
     player.loadVideoById({ videoId: id, startSeconds: Math.max(0, at) });
   }
   function next() {
-    const ok = st.list.filter(x => !x.bad && (x.id !== st.midId || x.id === st.current));
+    const ok = st.list.filter(x => inList(st, x) && !x.bad && (x.id !== st.midId || x.id === st.current));
     if (!ok.length) return;
     const i = ok.findIndex(x => x.id === st.current);
     const n = ok[(i + 1) % ok.length];
     if (n.id !== st.midId) play(n.id);
   }
-  function addSong(id) {
-    if (!validId(id) || item(id)) return;
+  const cleanName = n => typeof n === 'string' ? n.trim().slice(0, 30) : '';
+  const setGroup = (it, g) => { if (g && g !== 'General') it.g = g; else delete it.g; };
+  function register(name) { if (name && name !== 'General' && !st.lists.includes(name)) st.lists.push(name); }
+  function addSong(id, g, force) {
+    if (!validId(id)) return;
+    const old = item(id);
+    if (old) { if (g && (force || !old.g)) { setGroup(old, g); save(); } return; }
     const it = { id, title: 'Cargando…' };
+    setGroup(it, g);
     st.list.push(it); save();
     if (st.started && !st.current) play(id);
     titles.push(it); nextTitle();
@@ -275,14 +323,14 @@ function runScreen(viewRoom, plain = false) {
   }
   const lists = [];
   let listing = false, lastListed = '';
-  function addPlaylist(list) {
+  function addPlaylist(list, g) {
     if (!lister) { st.error = 'Primero tocá “Empezar” en la tele.'; return; }
-    lists.push(list); nextList();
+    lists.push({ list, g }); nextList();
   }
   function nextList() {
     if (listing || !lists.length) return;
     listing = true;
-    const list = lists.shift(), before = String(lister.getPlaylist?.() || '');
+    const { list, g } = lists.shift(), before = String(lister.getPlaylist?.() || '');
     lister.cuePlaylist({ listType: 'playlist', list });
     let tries = 0;
     const t = setInterval(() => {
@@ -290,7 +338,12 @@ function runScreen(viewRoom, plain = false) {
       const ok = ids?.length && (String(ids) !== before || list === lastListed);
       if (!ok && ++tries <= 20) return;
       clearInterval(t); listing = false;
-      if (ok) { lastListed = list; ids.forEach(addSong); }
+      if (ok) {
+        lastListed = list;
+        let name = g;
+        if (!name) { let n = 1; while (listNames(st).includes(`Lista ${n}`)) n++; name = `Lista ${n}`; }
+        ids.forEach(x => addSong(x, name, !!g)); save();
+      }
       else st.error = 'No pude abrir una de las listas. Revisá que sea pública o no listada.';
       publish(); nextList();
     }, 500);
@@ -304,7 +357,11 @@ function runScreen(viewRoom, plain = false) {
     switch (c.a) {
       case 'add':
         st.error = '';
-        if (id) addSong(id); else if (/^[\w-]{10,}$/.test(c.list || '')) addPlaylist(c.list);
+        {
+          const g = cleanName(c.g);
+          if (g) register(g);
+          if (id) addSong(id, g, !!g); else if (/^[\w-]{10,}$/.test(c.list || '')) addPlaylist(c.list, g);
+        }
         break;
       case 'play': if (item(id)) { play(id); } break;
       case 'toggle':
@@ -364,11 +421,35 @@ function runScreen(viewRoom, plain = false) {
       }
       case 'move': {
         const i = st.list.findIndex(x => x.id === id);
-        if (i >= 0) { const [it] = st.list.splice(i, 1); st.list.splice(Math.max(0, Math.min(st.list.length, v)), 0, it); }
+        if (i < 0) break;
+        const [it] = st.list.splice(i, 1);
+        const before = st.list.findIndex(x => x.id === c.before), after = st.list.findIndex(x => x.id === c.after);
+        st.list.splice(before >= 0 ? before : after >= 0 ? after + 1 : i, 0, it);
+        break;
+      }
+      case 'folder': { const n = cleanName(c.name); st.active = listNames(st).includes(n) ? n : ''; break; }
+      case 'newlist': { const n = cleanName(c.name); if (n) { register(n); st.active = n; } break; }
+      case 'tolist': { const n = cleanName(c.to); if (item(id) && n) { register(n); setGroup(item(id), n); } break; }
+      case 'renlist': {
+        const n = cleanName(c.name), to = cleanName(c.to);
+        if (!n || n === 'General' || !to) break;
+        for (const x of st.list) if (x.g === n) setGroup(x, to);
+        st.lists = st.lists.filter(x => x !== n); register(to);
+        if (st.active === n) st.active = listNames(st).includes(to) ? to : '';
+        break;
+      }
+      case 'dellist': {
+        const n = cleanName(c.name);
+        if (!n || n === 'General') break;
+        st.list.filter(x => x.g === n && x.id === st.midId).forEach(x => delete x.g); // el tema de las 00 no se borra
+        st.list = st.list.filter(x => x.g !== n);
+        if (st.editId && !item(st.editId)) st.editId = null;
+        st.lists = st.lists.filter(x => x !== n);
+        if (st.active === n) st.active = '';
         break;
       }
       case 'prev': {
-        const ok = st.list.filter(x => !x.bad && (x.id !== st.midId || x.id === st.current));
+        const ok = st.list.filter(x => inList(st, x) && !x.bad && (x.id !== st.midId || x.id === st.current));
         const i = ok.findIndex(x => x.id === st.current), p = ok[(i - 1 + ok.length) % ok.length];
         if (p && p.id !== st.midId) play(p.id);
         break;
@@ -384,7 +465,7 @@ function runScreen(viewRoom, plain = false) {
         if (!id || typeof c.who !== 'string' || !/^[a-z0-9]{6,12}$/.test(c.who)) break;
         const known = item(id);
         if (!known && (st.list.length >= 1000 || st.list.filter(x => x.by === c.who).length >= 5)) break;
-        if (!known) addSong(id);
+        if (!known) addSong(id, st.active || 'Propuestas');
         const it = item(id); it.cand = true; it.by ??= c.who;
         if (Number.isFinite(c.drop) && c.drop >= 0 && (!known || it.drop === undefined || it.by === c.who)) it.drop = Math.round(c.drop * 10) / 10;
         it.drop ??= 60;
@@ -409,6 +490,7 @@ function runScreen(viewRoom, plain = false) {
   }
   function publish() {
     if (viewer) return;
+    if (st.active && !listNames(st).includes(st.active)) st.active = '';
     const s = snapshot();
     panel.render(s);
     renderBoard();
@@ -421,7 +503,7 @@ function runScreen(viewRoom, plain = false) {
   }
   let upSig = '';
   function renderUp() {
-    const ok = st.list.filter(x => !x.bad && (x.id !== st.midId || x.id === st.current));
+    const ok = st.list.filter(x => inList(st, x) && !x.bad && (x.id !== st.midId || x.id === st.current));
     const i = ok.findIndex(x => x.id === st.current);
     const next = [...ok.slice(i + 1), ...ok.slice(0, Math.max(0, i))].filter(x => x.id !== st.current && x.id !== st.midId).slice(0, 6);
     const left = target - now(), show = next.length > 0 && left > 10000 && !st.voting && now() >= celebrateUntil;

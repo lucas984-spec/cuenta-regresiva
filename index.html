@@ -133,6 +133,11 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 .panel,.box,.studio,ol{grid-template-columns:minmax(0,1fr)}
 .panel>*,.box>*,.studio>*,ol>li{min-width:0}
 #drawer,.panel{overflow-x:hidden}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{min-height:40px;padding:6px 12px;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.chips button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#241a00;font-weight:700}
+.songs .folder{position:relative;flex:none;width:36px;text-align:center}
+.songs .folder select{position:absolute;inset:0;width:100%;opacity:0;color:#000}
 .songs li{display:flex;align-items:center;gap:6px;padding:4px}
 .songs li button{border:0;background:none;padding:8px;min-height:48px}
 .songs .grip{touch-action:none;cursor:grab;font-size:22px;color:var(--mut);flex:none;width:44px}
@@ -206,7 +211,10 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
   </div>
   <div class="box" data-tab="musica">
     <div class="add"><textarea data-k="link" rows="2" placeholder="Pegá uno o varios links de YouTube" autocomplete="off"></textarea><button class="main" data-a="add" aria-label="Agregar">＋</button></div>
+    <div class="chips" data-k="folders"></div>
+    <div class="mut" data-k="folderHint"></div>
     <ol data-k="list" class="songs"></ol>
+    <div class="row" data-k="folderTools" hidden><button data-a="renlist">✏️ Cambiar nombre</button><button data-a="dellist">🗑 Borrar lista</button></div>
     <div class="mut">Arrastrá ☰ para ordenar. Tocá un tema para que suene. ☆ lo suma a las 00.</div>
   </div>
   <div class="box" data-tab="doce"><h2>Candidatas para las 00</h2><ol data-k="cands"></ol></div>
@@ -242,6 +250,6 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="app.js?v=17"></script>
+<script src="app.js?v=18"></script>
 </body>
 </html>
