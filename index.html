@@ -123,6 +123,17 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 @keyframes drop{from{transform:translateY(-80vh) rotate(180deg) scale(3);opacity:0}}
 @keyframes wave{to{translate:0 -.12em}}
 @media (prefers-reduced-motion:reduce){#count .zoom,#count .l,#screen #count.party,#count .zoom,#count .l,#screen.boom #stage{animation:none}#flash{display:none}}
+.playing{text-align:center;font-weight:700;min-height:2.6em}
+.pad{display:flex;justify-content:center;align-items:center;gap:22px}
+.pad button{width:76px;height:76px;border-radius:50%;font-size:30px;padding:0;flex:none}
+.pad .big-play{width:104px;height:104px;font-size:44px}
+.vol{text-align:center;align-self:center;flex:.6}
+.add{display:flex;gap:8px}.add button{font-size:24px;padding:4px 18px}
+.songs li{display:flex;align-items:center;gap:6px;padding:4px}
+.songs li button{border:0;background:none;padding:8px;min-height:48px}
+.songs .grip{touch-action:none;cursor:grab;font-size:22px;color:var(--mut);flex:none;width:44px}
+.songs .name{flex:1;min-width:0;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.songs li.drag{background:var(--line);border-color:var(--gold);box-shadow:0 8px 24px #000a}
 </style>
 </head>
 <body>
@@ -176,16 +187,19 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 <div class="panel">
   <div class="box"><div class="big" data-k="count">--:--:--</div><div class="mut" data-k="status" role="status">Conectando…</div></div>
   <nav class="row tabs"><button data-go="musica">🎵 Música</button><button data-go="doce">💥 Las 00</button><button data-go="ajustes">⚙️ Ajustes</button></nav>
-  <div class="box" data-tab="musica">
-    <h2>Agregar música</h2>
-    <input data-k="link" placeholder="Pegá un link de tema o playlist" autocomplete="off">
-    <button class="main" data-a="add">Agregar</button>
-    <div class="mut">En YouTube Music: Compartir → Copiar vínculo.</div>
+  <div class="box remote" data-tab="musica">
+    <div class="playing" data-k="playing">Nada sonando</div>
+    <div class="pad">
+      <button data-a="prev" aria-label="Anterior">⏮</button>
+      <button class="main big-play" data-a="toggle" data-k="toggle" aria-label="Reproducir o pausar">▶</button>
+      <button data-a="next" aria-label="Siguiente">⏭</button>
+    </div>
+    <div class="row"><button data-a="vol" data-v="-10">🔉 Bajar</button><span class="vol" data-k="vol">100%</span><button data-a="vol" data-v="10">🔊 Subir</button></div>
   </div>
   <div class="box" data-tab="musica">
-    <h2>Reproducción</h2>
-    <div data-k="playing">Nada sonando</div>
-    <div class="row"><button data-a="toggle">Play / Pausa</button><button data-a="next">Siguiente</button></div>
+    <div class="add"><input data-k="link" placeholder="Pegá un link de YouTube" autocomplete="off"><button class="main" data-a="add" aria-label="Agregar">＋</button></div>
+    <ol data-k="list" class="songs"></ol>
+    <div class="mut">Arrastrá ☰ para ordenar. Tocá un tema para que suene. ☆ lo suma a las 00.</div>
   </div>
   <div class="box" data-tab="doce"><h2>Candidatas para las 00</h2><ol data-k="cands"></ol></div>
   <div class="box" data-tab="doce">
@@ -202,7 +216,7 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
     <div class="row"><button class="main" data-a="voteOpen">Abrir votación</button><button data-a="voteClose">Cerrar y usar ganadora</button></div>
     <div class="row"><button data-a="voteReset">Borrar votos</button></div>
   </div>
-  <div class="box" data-tab="musica"><h2>Lista de reproducción</h2><ol data-k="list"></ol></div>
+  
   <div class="box" data-tab="ajustes">
     <h2>Retraso del parlante</h2>
     <div data-k="lag"></div>
@@ -220,6 +234,6 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="app.js?v=10"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>

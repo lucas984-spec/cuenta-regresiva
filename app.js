@@ -104,6 +104,30 @@ function buildPanel(container, send) {
   };
   go('musica');
   const studio = makeStudio(k('studio'), (v, id) => send({ a: 'setdrop', v, id }));
+  // arrastrar para ordenar
+  let dragging = null;
+  const list = k('list');
+  list.addEventListener('pointerdown', e => {
+    const grip = e.target.closest('.grip');
+    if (!grip) return;
+    e.preventDefault();
+    dragging = grip.closest('li'); dragging.classList.add('drag'); list.setPointerCapture(e.pointerId);
+  });
+  list.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const after = [...list.children].find(li => li !== dragging && e.clientY < li.getBoundingClientRect().top + li.offsetHeight / 2);
+    list.insertBefore(dragging, after || null);
+    const scroller = container.id === 'drawer' ? container : document.scrollingElement;
+    if (e.clientY < 70) scroller.scrollTop -= 12; else if (e.clientY > innerHeight - 70) scroller.scrollTop += 12;
+  });
+  const drop = () => {
+    if (!dragging) return;
+    const li = dragging; dragging = null; li.classList.remove('drag');
+    send({ a: 'move', id: li.dataset.id, v: [...list.children].indexOf(li) });
+    lastList = '';
+  };
+  list.addEventListener('pointerup', drop);
+  list.addEventListener('pointercancel', drop);
   container.addEventListener('click', e => {
     const t = e.target.closest('button[data-go]');
     if (t) { go(t.dataset.go); return; }
@@ -128,7 +152,9 @@ function buildPanel(container, send) {
       k('count').textContent = s.party ? '¡Feliz 2027!' : fmtCount(s.left);
       k('status').textContent = (s.rehearsal ? 'ENSAYO en curso. ' : '') + (s.error || (s.started ? 'Tele lista.' : 'Tocá “Empezar” en la tele.'));
       const cur = s.list.find(x => x.id === s.current);
-      k('playing').textContent = cur ? `${s.paused ? 'En pausa' : 'Suena'}: ${cur.title} (${fmt(s.pos)})` : 'Nada sonando';
+      k('playing').textContent = cur ? `${cur.title} · ${fmt(s.pos)}` : 'Nada sonando';
+      k('toggle').textContent = cur && !s.paused ? '⏸' : '▶';
+      k('vol').textContent = `${s.vol}%`;
       const ed = s.list.find(x => x.id === s.editId), mid = s.list.find(x => x.id === s.midId);
       k('midTools').hidden = !ed;
       k('mid').textContent = ed ? `Editando: ${ed.title}. ${mid ? 'A las 00 va: ' + mid.title : ''}` : 'En la lista, tocá “Candidata” en los temas que quieras para las 00.';
@@ -139,7 +165,7 @@ function buildPanel(container, send) {
       k('tally').textContent = cands.length < 2 ? 'Marcá al menos 2 candidatas.' : (s.voting ? 'Votación abierta. ' : '') + cands.map(x => `${x.title}: ${n[x.id] || 0}`).join(' · ');
       k('offset').textContent = `Adelanto actual: ${String(s.offset).replace('.', ',')} s`;
       const sig = JSON.stringify([s.list, s.current, s.midId, s.editId]);
-      if (sig === lastList) return;
+      if (sig === lastList || dragging) return;
       lastList = sig;
       const row = (x, text, cls, actions) => {
         const li = document.createElement('li'); li.className = cls;
@@ -150,10 +176,21 @@ function buildPanel(container, send) {
         }
         li.append(name, bar); return li;
       };
-      k('list').replaceChildren(...s.list.map(x => row(x,
-        (x.id === s.midId ? '★ Reservado para las 00: ' : '') + x.title + (x.bad ? ' (no se puede reproducir acá)' : ''),
-        x.id === s.current ? 'cur' : '',
-        [['play', '▶ Play'], ['up', '↑'], ['down', '↓'], ['cand', 'Para las 00'], ['remove', 'Quitar']])));
+      list.replaceChildren(...s.list.map(x => {
+        const li = document.createElement('li'); li.dataset.id = x.id; li.className = x.id === s.current ? 'cur' : '';
+        const btn = (cls, a, text, label) => {
+          const b = document.createElement('button'); b.className = cls; b.textContent = text;
+          if (a) { b.dataset.a = a; b.dataset.id = x.id; }
+          if (label) b.setAttribute('aria-label', label);
+          return b;
+        };
+        li.append(
+          btn('grip', '', '☰', 'Arrastrar para ordenar'),
+          btn('name', 'play', (x.id === s.current ? '♪ ' : '') + (x.id === s.midId ? '🎆 ' : '') + x.title + (x.bad ? ' (no disponible)' : '')),
+          btn('', 'cand', x.cand ? '🌟' : '☆', 'Para las 00'),
+          btn('', 'remove', '✕', 'Quitar'));
+        return li;
+      }));
       k('cands').replaceChildren(...s.list.filter(x => x.cand).map(x => row(x,
         (x.id === s.midId ? '★ A las 00: ' : '') + `${x.title} (explota ${fmt(x.drop)})`,
         'mid' + (x.id === s.editId ? ' cur' : ''),
@@ -180,18 +217,18 @@ function runScreen() {
   $('#room').textContent = room;
   const st = {
     list: store.get('list', []), midId: store.get('midId', null), editId: store.get('editId', null), votes: store.get('votes', {}), voting: false,
-    offset: store.get('offset', 0), lag: store.get('lag', 0), current: null, pos: 0, paused: false, started: false, error: ''
+    vol: store.get('vol', 100), offset: store.get('offset', 0), lag: store.get('lag', 0), current: null, pos: 0, paused: false, started: false, error: ''
   };
   let player, lister, ready = false;
   let replay = 0, preview = null, target = REAL_TARGET, midFired = false, rehearsal = false, fade = false, lastFix = 0, celebrateUntil = 0;
-  const save = () => ['list', 'midId', 'editId', 'votes', 'offset', 'lag'].forEach(k => store.set(k, st[k]));
+  const save = () => ['list', 'midId', 'editId', 'votes', 'vol', 'offset', 'lag'].forEach(k => store.set(k, st[k]));
   const now = () => realNow() + st.offset * 1000;
   const item = id => st.list.find(x => x.id === id);
 
   function play(id, at = 0) {
     if (!ready || !st.started) return;
     preview = null; st.current = id; st.paused = false; st.error = '';
-    player.setVolume(100);
+    player.setVolume(id === st.midId || id === st.editId && preview ? 100 : st.vol);
     player.loadVideoById({ videoId: id, startSeconds: Math.max(0, at) });
   }
   function next() {
@@ -218,7 +255,7 @@ function runScreen() {
       else if (++tries > 20) { clearInterval(t); st.error = 'No pude abrir la playlist. Revisá que sea pública o no listada.'; }
     }, 500);
   }
-  function resetRun() { target = REAL_TARGET; rehearsal = false; midFired = false; fade = false; celebrateUntil = 0; if (ready) player.setVolume(100); }
+  function resetRun() { target = REAL_TARGET; rehearsal = false; midFired = false; fade = false; celebrateUntil = 0; if (ready) player.setVolume(st.vol); }
 
   function cmd(c) {
     if (!c || typeof c.a !== 'string') return;
@@ -285,6 +322,18 @@ function runScreen() {
         if (best) { st.midId = st.editId = best.id; midFired = now() >= target; }
         break;
       }
+      case 'move': {
+        const i = st.list.findIndex(x => x.id === id);
+        if (i >= 0) { const [it] = st.list.splice(i, 1); st.list.splice(Math.max(0, Math.min(st.list.length, v)), 0, it); }
+        break;
+      }
+      case 'prev': {
+        const ok = st.list.filter(x => !x.bad && (x.id !== st.midId || x.id === st.current));
+        const i = ok.findIndex(x => x.id === st.current), p = ok[(i - 1 + ok.length) % ok.length];
+        if (p && p.id !== st.midId) play(p.id);
+        break;
+      }
+      case 'vol': st.vol = Math.max(0, Math.min(100, st.vol + v)); if (ready) player.setVolume(st.vol); break;
       case 'up': case 'down': {
         const i = st.list.findIndex(x => x.id === id), j = i + (c.a === 'up' ? -1 : 1);
         if (i >= 0 && st.list[j]) [st.list[i], st.list[j]] = [st.list[j], st.list[i]];
@@ -436,7 +485,7 @@ function runScreen() {
       const startAt = target - (mid.drop + st.lag) * 1000;
       const toStart = startAt - t;
       // En el ensayo arrancamos 15 s antes del golpe, o desde el principio.
-      if (!midFired && toStart > 0 && toStart < 4000 && st.current !== st.midId && !st.paused) { fade = true; player.setVolume(Math.round(100 * toStart / 4000)); }
+      if (!midFired && toStart > 0 && toStart < 4000 && st.current !== st.midId && !st.paused) { fade = true; player.setVolume(Math.round(st.vol * toStart / 4000)); }
       if (!midFired && toStart <= 0 && left > -5000) { midFired = true; fade = false; play(st.midId, -toStart / 1000); lastFix = Date.now(); }
       // Corrige atrasos por carga; no toca nada en los últimos 4 s para no cortar el golpe.
       if (midFired && st.current === st.midId && !st.paused && left > 4000 && Date.now() - lastFix > 2500 && player.getPlayerState() === 1) {
