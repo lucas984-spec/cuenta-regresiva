@@ -474,7 +474,7 @@ function runScreen(viewRoom, plain = false) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden && st.started) { keepAwake(); syncClock(); } });
   $('#pin').value = store.get('pin', '');
   $('#startBtn').onclick = async () => {
-    if (!ready) { $('#start p').textContent = 'YouTube todavía está cargando. Probá de nuevo en unos segundos.'; return; }
+    if (!ready && !plain) { $('#start p').textContent = 'YouTube todavía está cargando. Probá de nuevo en unos segundos.'; return; }
     const pin = $('#pin').value.trim(), out = $('#start p');
     out.textContent = 'Verificando la clave…';
     try { await dancers.unlock(pin); } catch { out.textContent = 'Clave incorrecta, o no se pudo cargar. Probá de nuevo.'; return; }
@@ -549,15 +549,15 @@ function runScreen(viewRoom, plain = false) {
     if (ticker.firstChild.textContent !== text) ticker.firstChild.textContent = text;
     if (!plain) rhythm.playing(!!title);
     party ? fireworks.on() : fireworks.off();
-    if (plain) rhythm.playing(party);
-    else dancers.set(party ? 'all' : st.current && !st.paused && left > 10000 ? 'some' : '');
+    if (plain) rhythm.playing(st.started);
+    const dancing = plain || (st.current && !st.paused);
+    dancers.set(!st.started ? '' : party ? 'all' : dancing && left > 10000 ? 'some' : '');
     scenes.set(!party && !!st.current && !st.paused && left > 10000);
   }, 50);
   setInterval(() => { if (ready && player.getCurrentTime) st.pos = player.getCurrentTime() || 0; const it = item(st.current), dur = player?.getDuration?.(); if (it && dur > 0) it.dur = Math.round(dur); publish(); }, 500);
   if (plain) {
-    // Solo el reloj y los efectos: sin clave, sin música y sin conexión con la fiesta.
-    $('#screen').classList.add('plain'); $('#start').hidden = true; keepAwake();
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) { keepAwake(); syncClock(); } });
+    // Reloj, personajes y efectos: pide la clave, pero no tiene música ni conexión con la fiesta.
+    $('#screen').classList.add('plain'); $('#start p').textContent = 'Poné la clave para entrar.';
   } else if (viewer) {
     $('#screen').classList.add('viewer');
     $('#muteBtn').hidden = false;
