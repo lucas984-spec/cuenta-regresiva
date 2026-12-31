@@ -168,6 +168,10 @@ function tally(s) {
   return n;
 }
 
+function replayFx(sel) {
+  const el = $(sel); el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
+}
+
 /* ---------- pantalla ---------- */
 function runScreen() {
   $('#screen').hidden = false;
@@ -445,11 +449,19 @@ function runScreen() {
     const party = t < celebrateUntil || (!rehearsal && left <= 0);
     const c = $('#count');
     c.className = party ? 'party' : left <= 10000 ? 'final' : '';
+    const screen = $('#screen');
+    screen.classList.toggle('final', !party && left <= 10000);
+    if (party && !screen.classList.contains('boom')) replayFx('#flash');
+    screen.classList.toggle('boom', party);
     const value = party ? '¡Feliz 2027!' : left <= 10000 ? String(Math.ceil(left / 1000)) : fmtCount(left);
     if (c.dataset.v !== value) {
       c.dataset.v = value;
-      if (party) c.textContent = value;
-      else c.replaceChildren(...[...value].map(ch => { const d = document.createElement('span'); d.className = ch === ':' ? 's' : 'd'; d.textContent = ch; return d; }));
+      const span = (cls, text) => { const d = document.createElement('span'); d.className = cls; d.textContent = text; return d; };
+      if (party) c.replaceChildren(...[...value].map((ch, i) => { const d = span('l', ch); d.style.setProperty('--i', i); return d; }));
+      else if (left <= 10000) {
+        const d = span('zoom', value); d.style.setProperty('--n', (Number(value) * 47) % 360); c.replaceChildren(d);
+        replayFx('#ring');
+      } else c.replaceChildren(...[...value].map(ch => span(ch === ':' ? 's' : 'd', ch)));
     }
     $('#label').textContent = party ? '' : rehearsal ? 'ENSAYO' : 'Falta para el 2027';
     $('#clock').textContent = new Date(t).toLocaleTimeString('es-AR', { hour12: false, timeZone: 'America/Argentina/Buenos_Aires' }) + (clockSynced ? '' : ' (hora del equipo)');
@@ -469,28 +481,41 @@ function runScreen() {
 /* ---------- fuegos artificiales ---------- */
 const fireworks = (() => {
   let running = false, parts = [], frame = 0;
+  const G = 0.05;
+  function burst(W, H) {
+    const x = W * (0.08 + Math.random() * 0.84), y = H * (0.08 + Math.random() * 0.55), hue = Math.random() * 360;
+    for (let i = 0; i < 90; i++) {
+      const a = i / 90 * 6.283, v = (i % 3 ? 7 : 4) * (0.7 + Math.random() * 0.4) * H / 900;
+      parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, hue, life: 80, max: 80, size: 6 });
+    }
+  }
+  function cannon(W, H, side) {
+    for (let i = 0; i < 9; i++) {
+      const v = H / 900 * (12 + Math.random() * 10);
+      parts.push({ x: side ? W : 0, y: H, vx: (side ? -1 : 1) * v * (0.3 + Math.random() * 0.6), vy: -v, hue: Math.random() * 360, life: 150, max: 150, size: 12, paper: true });
+    }
+  }
   function loop() {
     const c = $('#fx'), g = c.getContext('2d');
     if (c.width !== innerWidth || c.height !== innerHeight) { c.width = innerWidth; c.height = innerHeight; }
-    g.clearRect(0, 0, c.width, c.height);
+    const W = c.width, H = c.height;
+    g.clearRect(0, 0, W, H);
     if (!running) { parts = []; return; }
-    if (frame++ % 22 === 0) {
-      const x = c.width * (0.1 + Math.random() * 0.8), y = c.height * (0.1 + Math.random() * 0.5), hue = Math.random() * 360;
-      for (let i = 0; i < 60; i++) {
-        const a = i / 60 * 6.283, v = 2 + Math.random() * 4;
-        parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, hue, life: 70 });
-      }
-    }
+    if (frame === 0) for (let i = 0; i < 5; i++) burst(W, H);
+    if (frame % (frame < 900 ? 18 : 40) === 0) burst(W, H);
+    if (frame < 700 && frame % 6 === 0) { cannon(W, H, 0); cannon(W, H, 1); }
+    frame++;
     parts = parts.filter(p => p.life-- > 0);
     for (const p of parts) {
-      p.x += p.vx; p.y += p.vy; p.vy += 0.05; p.vx *= 0.98; p.vy *= 0.98;
-      g.fillStyle = `hsla(${p.hue},100%,65%,${p.life / 70})`;
-      g.fillRect(p.x, p.y, 5, 5);
+      p.x += p.vx; p.y += p.vy; p.vy += p.paper ? G * 4 : G; p.vx *= 0.98; p.vy *= 0.98;
+      g.fillStyle = `hsla(${p.hue},100%,65%,${p.life / p.max})`;
+      if (p.paper) g.fillRect(p.x, p.y, p.size, p.size * (0.3 + Math.abs(Math.sin(p.life / 6))));
+      else g.fillRect(p.x, p.y, p.size, p.size);
     }
     requestAnimationFrame(loop);
   }
   return {
-    on() { if (!running && !matchMedia('(prefers-reduced-motion: reduce)').matches) { running = true; loop(); } },
+    on() { if (!running && !matchMedia('(prefers-reduced-motion: reduce)').matches) { running = true; frame = 0; loop(); } },
     off() { running = false; }
   };
 })();

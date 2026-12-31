@@ -102,6 +102,25 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 .pop.top{top:9vh;rotate:180deg;transform:translateY(160%)}
 .pop.in{opacity:1;transform:none}
 @media (prefers-reduced-motion:reduce){#ticker span,.pop img{animation:none}#ticker span{padding-left:2vw}}
+#screen.final :is(#ticker,#up,#video,#pair,#label,#clock,#corner){opacity:0}
+#screen.final #stage{padding:0!important}
+#screen #count.final{font-size:min(78vh,62vw);line-height:1;transform:none}
+#count .zoom{display:inline-block;color:hsl(var(--n),100%,68%);text-shadow:0 0 .08em #fff,0 0 .25em hsl(var(--n),100%,55%);animation:zoom 1s cubic-bezier(.2,.8,.3,1) both}
+@keyframes zoom{0%{transform:scale(.1) rotate(-12deg);opacity:0}28%{transform:scale(1.08);opacity:1}70%{transform:scale(1.12);opacity:1}100%{transform:scale(1.7);opacity:0}}
+#ring,#flash{position:absolute;pointer-events:none;opacity:0;z-index:1}
+#ring{left:50%;top:50%;width:30vh;height:30vh;margin:-15vh;border-radius:50%;border:2vh solid #fff}
+#ring.go{animation:ring 1s ease-out}
+@keyframes ring{0%{transform:scale(.2);opacity:.9}100%{transform:scale(7);opacity:0}}
+#flash{inset:0;background:#fff;z-index:5}
+#flash.go{animation:flash 1.4s ease-out}
+@keyframes flash{0%{opacity:1}100%{opacity:0}}
+#screen.boom #stage{animation:shake .12s linear 12}
+@keyframes shake{25%{transform:translate(1.2vw,-1vh)}75%{transform:translate(-1.2vw,1vh)}}
+#screen #count.party{font-size:min(13vw,28vh)}
+#count .l{display:inline-block;white-space:pre;color:hsl(calc(var(--i) * 32),100%,68%);text-shadow:0 0 .2em hsl(calc(var(--i) * 32),100%,50%),0 .05em 0 #000;animation:drop .9s calc(var(--i) * .09s) cubic-bezier(.3,1.7,.5,1) both,wave 1.2s calc(1.4s + var(--i) * .1s) ease-in-out infinite alternate}
+@keyframes drop{from{transform:translateY(-80vh) rotate(180deg) scale(3);opacity:0}}
+@keyframes wave{to{translate:0 -.12em}}
+@media (prefers-reduced-motion:reduce){#count .zoom,#count .l,#screen.boom #stage{animation:none}#flash{display:none}}
 </style>
 </head>
 <body>
@@ -117,6 +136,7 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 <section id="screen" hidden>
   <canvas id="bg" width="192" height="108"></canvas>
   <canvas id="fx"></canvas>
+  <div id="ring"></div><div id="flash"></div>
   <div id="ticker" hidden><span></span></div>
   <div id="stage">
     <div id="label">Falta para el 2027</div>
@@ -197,6 +217,6 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>
