@@ -64,6 +64,7 @@ li button{min-height:40px;padding:6px 10px}
 .track{cursor:pointer;position:relative;height:56px;border-radius:12px;margin:30px 14px 8px;background:linear-gradient(90deg,#3b2f8f,#ff5d8f,#ffd166)}
 .track i{pointer-events:none;position:absolute;top:-6px;bottom:-6px;width:4px;margin-left:-2px;background:#fff}
 .track b{position:absolute;top:-30px;transform:translateX(-50%);font-size:28px}
+.add textarea{flex:1;min-width:0;font:inherit;color:inherit;background:transparent;border:1px solid #fff5;border-radius:10px;padding:10px;resize:vertical}
 input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 #boomFx{position:absolute;z-index:3;left:0;right:0;bottom:3vh;text-align:center;font-size:14vmin;font-weight:800;color:var(--pink);pointer-events:none}
 #board{position:absolute;z-index:4;inset:8vh 4vw 26vh;background:var(--card);border-radius:24px;padding:3vh 3vw;overflow:auto;font-size:3vmin}
@@ -201,7 +202,7 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
     <div class="row"><button data-a="vol" data-v="-10">🔉 Bajar</button><span class="vol" data-k="vol">100%</span><button data-a="vol" data-v="10">🔊 Subir</button></div>
   </div>
   <div class="box" data-tab="musica">
-    <div class="add"><input data-k="link" placeholder="Pegá un link de YouTube" autocomplete="off"><button class="main" data-a="add" aria-label="Agregar">＋</button></div>
+    <div class="add"><textarea data-k="link" rows="2" placeholder="Pegá uno o varios links de YouTube" autocomplete="off"></textarea><button class="main" data-a="add" aria-label="Agregar">＋</button></div>
     <ol data-k="list" class="songs"></ol>
     <div class="mut">Arrastrá ☰ para ordenar. Tocá un tema para que suene. ☆ lo suma a las 00.</div>
   </div>
@@ -238,6 +239,6 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="app.js?v=15"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>

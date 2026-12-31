@@ -142,9 +142,14 @@ function buildPanel(container, send) {
     const a = b.dataset.a;
     if (a === 'share') share();
     else if (a === 'add') {
-      const link = parseLink(k('link').value);
-      if (!link) { k('status').textContent = 'Ese link no es de YouTube o YouTube Music.'; return; }
-      if (send({ a: 'add', ...link })) k('link').value = '';
+      const found = k('link').value.match(/https?:\/\/(?:(?!https?:\/\/)[^\s,;<>])+/g) || [];
+      const links = found.map(parseLink).filter(Boolean);
+      if (!links.length) { k('status').textContent = 'Ese link no es de YouTube o YouTube Music.'; return; }
+      if (links.map(l => send({ a: 'add', ...l })).every(Boolean)) {
+        k('link').value = '';
+        const skipped = found.length - links.length;
+        k('status').textContent = `Enviados ${links.length} links, van apareciendo en la lista.` + (skipped ? ` ${skipped} no eran de YouTube.` : '');
+      }
     } else if (a === 'exact') {
       const m = /^(?:(\d{1,2}):)?(\d{1,3}(?:[.,]\d)?)$/.exec(k('exact').value.trim());
       if (!m) { k('status').textContent = 'Escribí el tiempo así: 1:12,5'; return; }
@@ -254,16 +259,40 @@ function runScreen(viewRoom, plain = false) {
     const it = { id, title: 'Cargando…' };
     st.list.push(it); save();
     if (st.started && !st.current) play(id);
-    titleOf(id).then(t => { it.title = t.slice(0, 120); save(); publish(); });
+    titles.push(it); nextTitle();
   }
+  // de a pocos, para no saturar al cargar muchas listas
+  const titles = [];
+  let busy = 0, soon = 0;
+  function nextTitle() {
+    while (busy < 4 && titles.length) {
+      const it = titles.shift(); busy++;
+      titleOf(it.id).then(t => {
+        it.title = t.slice(0, 120); busy--; nextTitle();
+        soon ||= setTimeout(() => { soon = 0; save(); publish(); }, 800);
+      });
+    }
+  }
+  const lists = [];
+  let listing = false, lastListed = '';
   function addPlaylist(list) {
     if (!lister) { st.error = 'Primero tocá “Empezar” en la tele.'; return; }
+    lists.push(list); nextList();
+  }
+  function nextList() {
+    if (listing || !lists.length) return;
+    listing = true;
+    const list = lists.shift(), before = String(lister.getPlaylist?.() || '');
     lister.cuePlaylist({ listType: 'playlist', list });
     let tries = 0;
     const t = setInterval(() => {
-      const ids = lister.getPlaylist && lister.getPlaylist();
-      if (ids && ids.length) { clearInterval(t); ids.slice(0, 60).forEach(addSong); publish(); }
-      else if (++tries > 20) { clearInterval(t); st.error = 'No pude abrir la playlist. Revisá que sea pública o no listada.'; }
+      const ids = lister.getPlaylist?.();
+      const ok = ids?.length && (String(ids) !== before || list === lastListed);
+      if (!ok && ++tries <= 20) return;
+      clearInterval(t); listing = false;
+      if (ok) { lastListed = list; ids.forEach(addSong); }
+      else st.error = 'No pude abrir una de las listas. Revisá que sea pública o no listada.';
+      publish(); nextList();
     }, 500);
   }
   function resetRun() { target = REAL_TARGET; rehearsal = false; midFired = false; fade = false; celebrateUntil = 0; if (ready) player.setVolume(st.vol); }
@@ -354,7 +383,7 @@ function runScreen(viewRoom, plain = false) {
       case 'propose': {
         if (!id || typeof c.who !== 'string' || !/^[a-z0-9]{6,12}$/.test(c.who)) break;
         const known = item(id);
-        if (!known && (st.list.length >= 80 || st.list.filter(x => x.by === c.who).length >= 5)) break;
+        if (!known && (st.list.length >= 1000 || st.list.filter(x => x.by === c.who).length >= 5)) break;
         if (!known) addSong(id);
         const it = item(id); it.cand = true; it.by ??= c.who;
         if (Number.isFinite(c.drop) && c.drop >= 0 && (!known || it.drop === undefined || it.by === c.who)) it.drop = Math.round(c.drop * 10) / 10;
