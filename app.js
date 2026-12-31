@@ -198,6 +198,7 @@ function buildPanel(container, send) {
       k('tally').textContent = cands.length < 2 ? 'Marcá al menos 2 candidatas (☆ en Música).' : `${voters ? `Votaron ${voters}. ` : ''}${cands.map(x => `${x.title}: ${n[x.id] || 0} 👍`).join(' · ')}`;
       k('gStart').hidden = s.game; k('gNav').hidden = !s.voting; k('gClose').hidden = !s.voting || s.gameIdx < 0;
       k('gPrev').hidden = k('gRep').hidden = s.gameIdx < 0;
+      k('gHelp').hidden = !s.voting || s.gameIdx < 0;
       k('gNext').textContent = s.gameIdx < 0 ? '▶ Mostrar el primer video' : 'Siguiente ⏭';
       k('gNext').disabled = s.gameIdx >= cands.filter(x => !x.bad).length - 1; k('gEnd').hidden = !s.game;
       k('offset').textContent = `Adelanto actual: ${String(s.offset).replace('.', ',')} s`;

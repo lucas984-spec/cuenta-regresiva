@@ -267,6 +267,7 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
     <div data-k="tally" class="mut">Marcá al menos 2 candidatas.</div>
     <button class="main" data-a="gameStart" data-k="gStart">Empezar el juego en la tele</button>
     <div class="row" data-k="gNav" hidden><button data-a="gameGo" data-v="-1" data-k="gPrev">⏮ Anterior</button><button data-a="gameGo" data-v="0" data-k="gRep">🔁 Repetir</button><button class="main" data-a="gameGo" data-v="1" data-k="gNext">Siguiente ⏭</button></div>
+    <button data-a="gameGo" data-v="-100" data-k="gHelp" hidden>📋 Repetir las instrucciones en la tele</button>
     <button class="hot" data-a="gameClose" data-k="gClose" hidden>Cerrar votación y mostrar ganador</button>
     <button class="main" data-a="gameEnd" data-k="gEnd" hidden>Volver a la fiesta</button>
     <div class="row"><button data-a="voteReset">Borrar votos</button></div>
@@ -289,6 +290,6 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="app.js?v=23"></script>
+<script src="app.js?v=24"></script>
 </body>
 </html>
