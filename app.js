@@ -141,7 +141,8 @@ function buildPanel(container, send) {
     const b = e.target.closest('button[data-a]');
     if (!b) return;
     const a = b.dataset.a;
-    if (a === 'share') share();
+    if (a === 'help') showTour(MARK_STEPS);
+    else if (a === 'share') share();
     else if (a === 'folder') send({ a, name: b.dataset.name });
     else if (a === 'newlist') {
       const name = prompt('Nombre de la lista nueva:')?.trim();
@@ -259,6 +260,39 @@ function listNames(s) {
   for (const x of s.list) if (x.g) names.add(x.g);
   if (names.size && s.list.some(x => !x.g)) names.add('General');
   return [...names];
+}
+
+/* ---------- tutorial ---------- */
+const MARK_STEPS = [
+  ['💥', 'Marcá la explosión', 'Es el momento en que la canción “revienta”. Tocá la barra de colores para acercarte, escuchá y tocá “¡Acá explota!” justo ahí.'],
+  ['🎯', 'Ajustá y probá', 'Corregí con −1, −0,1, +0,1 o +1. Con “Probar en este equipo” ves la cuenta y si el golpe cae justo en la 💥.']
+];
+const GUEST_STEPS = [
+  ['🎉', 'Elegimos el tema de las 00', 'Primero cada uno propone temas. Después jugamos en la tele para elegir cuál suena a las 12.'],
+  ['🔗', 'Copiá el link', 'En YouTube o YouTube Music, en tu tema: Compartir → Copiar vínculo. Tiene que ser un tema, no una lista.'],
+  ['🎧', 'Pegalo', 'Pegá el link en el cuadro y tocá “Escuchar y marcar”.'],
+  ...MARK_STEPS,
+  ['✅', 'Proponelo', 'Tocá “Proponer con este momento” y esperá el cartel “¡Guardado!”. Podés proponer hasta 5.'],
+  ['📺', 'Después: el juego', 'Mirá la tele. Pasan los videos de a uno con una cuenta de 30 segundos; en el cero saltan los personajes.'],
+  ['👍', 'Votá', 'En este celu van a aparecer los botones. Tocá 👍 en los que te gusten (podés elegir varios). El que junte más suena a las 00; si hay empate, se sortea.']
+];
+function closeTour() { $('#tour')?.remove(); }
+function showTour(steps) {
+  closeTour();
+  const el = document.createElement('div'); el.id = 'tour';
+  el.innerHTML = '<div class="box" role="dialog" aria-modal="true"><div class="mut"></div><div class="icon"></div><h2></h2><p></p><div class="row"><button>Atrás</button><button class="main"></button></div><button>Saltar</button></div>';
+  const [back, next, skip] = el.querySelectorAll('button');
+  let i = 0;
+  const draw = () => {
+    const [icon, title, text] = steps[i];
+    el.querySelector('.mut').textContent = `Paso ${i + 1} de ${steps.length}`;
+    el.querySelector('.icon').textContent = icon; el.querySelector('h2').textContent = title; el.querySelector('p').textContent = text;
+    back.disabled = !i; next.textContent = i === steps.length - 1 ? '¡Listo!' : 'Siguiente';
+  };
+  back.onclick = () => { i--; draw(); };
+  next.onclick = () => { if (i === steps.length - 1) closeTour(); else { i++; draw(); } };
+  skip.onclick = closeTour;
+  draw(); document.body.append(el);
 }
 
 function tally(s) {
@@ -1000,7 +1034,9 @@ function runVoter(room) {
   const who = store.get('who') || Math.random().toString(36).slice(2, 10).padEnd(8, '0');
   store.set('who', who);
   const client = mqtt.connect(BROKERS[Number(params.get('b'))] || BROKERS[0], { reconnectPeriod: 2000 });
-  let sig = '';
+  let sig = '', wasPlaying = false;
+  $('#help').onclick = () => showTour(GUEST_STEPS);
+  if (!store.get('tour', false)) { store.set('tour', true); showTour(GUEST_STEPS); }
   const studio = makeStudio($('#guestStudio'), () => {});
   const listen = (id, d) => { $('#guestStudio').hidden = false; studio.load(id, d); };
   $('#propose').onclick = () => {
@@ -1035,6 +1071,8 @@ function runVoter(room) {
     }
     const mine = [].concat(s.votes[who] || []), cands = s.list.filter(x => x.cand && !x.bad);
     const playing = !!s.game;
+    if (playing && !wasPlaying) closeTour();
+    wasPlaying = playing;
     for (const el of [$('#proposeLink'), $('#propose'), $('#proposeMsg')]) el.hidden = playing;
     if (playing) { studio.stop(); $('#guestStudio').hidden = true; $('#send').hidden = true; $('#savedMsg').hidden = true; }
     const win = s.list.find(x => x.id === s.winner);

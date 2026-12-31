@@ -163,6 +163,10 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 #dancers.jump img:nth-child(even){animation-delay:.22s}
 @keyframes jump{to{transform:translateY(-6vh)}}
 #screen.saltan #gameFoot{visibility:hidden}
+#tour{position:fixed;inset:0;z-index:20;background:rgba(11,10,31,.94);display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto}
+#tour .box{max-width:420px;width:100%;text-align:center;margin:auto}
+#tour .icon{font-size:64px}
+#tour p{margin:0;font-size:18px;line-height:1.45}
 .songs li{display:flex;align-items:center;gap:6px;padding:4px}
 .songs li button{border:0;background:none;padding:8px;min-height:48px}
 .songs .grip{touch-action:none;cursor:grab;font-size:22px;color:var(--mut);flex:none;width:44px}
@@ -210,7 +214,7 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 </section>
 
 <section id="remote" hidden></section>
-<section id="voter" hidden><div class="panel"><h1>El tema de las 00</h1><div class="box" id="savedMsg" role="status" hidden></div><input id="proposeLink" placeholder="Pegá el link de tu tema" autocomplete="off"><button class="main" id="propose">Escuchar y marcar</button><p class="mut" id="proposeMsg">En YouTube Music: Compartir → Copiar vínculo.</p><div id="guestStudio" hidden></div><button class="main" id="send" hidden>Proponer con este momento</button><p class="mut" id="voteMsg">Conectando…</p><ol id="voteList"></ol></div></section>
+<section id="voter" hidden><div class="panel"><h1>El tema de las 00</h1><button id="help">❓ Cómo funciona</button><div class="box" id="savedMsg" role="status" hidden></div><input id="proposeLink" placeholder="Pegá el link de tu tema" autocomplete="off"><button class="main" id="propose">Escuchar y marcar</button><p class="mut" id="proposeMsg">En YouTube Music: Compartir → Copiar vínculo.</p><div id="guestStudio" hidden></div><button class="main" id="send" hidden>Proponer con este momento</button><p class="mut" id="voteMsg">Conectando…</p><ol id="voteList"></ol></div></section>
 
 <template id="studioTpl">
 <div class="studio">
@@ -252,6 +256,7 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
   <div class="box" data-tab="doce">
     <h2>Momento de la explosión</h2>
     <div data-k="mid">En Música, tocá “Para las 00” en los temas que quieras.</div>
+    <button data-a="help">❓ Cómo marcar el momento</button>
     <div data-k="midTools" hidden>
       <div data-k="studio"></div>
       <div class="row"><button class="main" data-a="preview">Probar en la tele</button><button data-a="rehearse">Ensayar el 00</button><button data-a="cancel">Cortar</button></div>
@@ -284,6 +289,6 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="app.js?v=22"></script>
+<script src="app.js?v=23"></script>
 </body>
 </html>
