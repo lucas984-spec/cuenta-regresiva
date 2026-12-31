@@ -163,6 +163,7 @@ function buildPanel(container, send) {
       k('playing').textContent = cur ? `${cur.title} · ${fmt(s.pos)}` : 'Nada sonando';
       k('toggle').textContent = cur && !s.paused ? '⏸' : '▶';
       k('vol').textContent = `${s.vol}%`;
+      k('chars').textContent = s.chars ? '🧑 Personajes en la tele: sí' : '🧑 Personajes en la tele: no';
       const ed = s.list.find(x => x.id === s.editId), mid = s.list.find(x => x.id === s.midId);
       k('midTools').hidden = !ed;
       k('mid').textContent = ed ? `Editando: ${ed.title}. ${mid ? 'A las 00 va: ' + mid.title : ''}` : 'En la lista, tocá “Candidata” en los temas que quieras para las 00.';
@@ -226,7 +227,7 @@ function runScreen(viewRoom, plain = false) {
   $('#room').textContent = room;
   const st = {
     list: store.get('list', []), midId: store.get('midId', null), editId: store.get('editId', null), votes: store.get('votes', {}), voting: false,
-    vol: store.get('vol', 100), offset: store.get('offset', 0), lag: store.get('lag', 0), current: null, pos: 0, paused: false, started: false, error: ''
+    chars: store.get('chars', true), vol: store.get('vol', 100), offset: store.get('offset', 0), lag: store.get('lag', 0), current: null, pos: 0, paused: false, started: false, error: ''
   };
   if (viewer) Object.assign(st, { list: [], midId: null, editId: null, votes: {}, vol: 100, offset: 0, lag: 0 });
   let player, lister, ready = false, host = null;
@@ -343,6 +344,7 @@ function runScreen(viewRoom, plain = false) {
         if (p && p.id !== st.midId) play(p.id);
         break;
       }
+      case 'chars': st.chars = !st.chars; store.set('chars', st.chars); break;
       case 'vol': st.vol = Math.max(0, Math.min(100, st.vol + v)); if (ready) player.setVolume(st.vol); break;
       case 'up': case 'down': {
         const i = st.list.findIndex(x => x.id === id), j = i + (c.a === 'up' ? -1 : 1);
@@ -490,6 +492,7 @@ function runScreen(viewRoom, plain = false) {
   $('#drawer').prepend(close);
   document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#drawer').hidden = true; });
   rhythm.start();
+  $('#charBtn').onclick = () => { st.chars = !st.chars; store.set('chars', st.chars); publish(); };
   $('#micBtn').onclick = rhythm.toggle;
   $('#gear').onclick = () => { $('#drawer').hidden = !$('#drawer').hidden; };
   $('#full').onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); };
@@ -551,7 +554,8 @@ function runScreen(viewRoom, plain = false) {
     party ? fireworks.on() : fireworks.off();
     if (plain) rhythm.playing(st.started);
     const dancing = plain || (st.current && !st.paused);
-    dancers.set(!st.started ? '' : party ? 'all' : dancing && left > 10000 ? 'some' : '');
+    $('#charBtn').textContent = st.chars ? '🧑 Personajes: sí' : '🧑 Personajes: no';
+    dancers.set(!st.started || !st.chars ? '' : party ? 'all' : dancing && left > 10000 ? 'some' : '');
     scenes.set(!party && !!st.current && !st.paused && left > 10000);
   }, 50);
   setInterval(() => { if (ready && player.getCurrentTime) st.pos = player.getCurrentTime() || 0; const it = item(st.current), dur = player?.getDuration?.(); if (it && dur > 0) it.dur = Math.round(dur); publish(); }, 500);
@@ -713,7 +717,7 @@ const dancers = (() => {
   const shuffled = () => Array.from({ length: TOTAL }, (_, i) => i + 1).sort(() => Math.random() - 0.5);
   function surprise() {
     const busy = [...document.querySelectorAll('.pop')];
-    if (busy.length >= 4) return;
+    if (busy.length >= 2) return;
     const used = busy.map(p => p.dataset.zone), free = ZONES.map((_, i) => i).filter(i => !used.includes(String(i)));
     const z = free[Math.floor(Math.random() * free.length)], [side, pos] = ZONES[z];
     const n = shuffled().find(n => !busy.some(p => p.firstChild.dataset.n == n));
@@ -721,7 +725,7 @@ const dancers = (() => {
     el.className = `pop ${side}${Math.random() < 0.4 ? ' wave' : ''}`; el.style.cssText = pos; el.dataset.zone = z;
     el.append(img(n, 2)); $('#screen').append(el);
     requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('in')));
-    setTimeout(() => { el.classList.remove('in'); setTimeout(() => el.remove(), 1000); }, 5000 + Math.random() * 3500);
+    setTimeout(() => { el.classList.remove('in'); setTimeout(() => el.remove(), 1000); }, 4500 + Math.random() * 2000);
   }
   function step() {
     beat++;
@@ -750,7 +754,7 @@ const dancers = (() => {
       if (!mode) return;
       timer = setInterval(step, 450);
       if (mode === 'all') box.replaceChildren(...shuffled().map(n => img(n, 2)));
-      else { surprise(); spawner = setInterval(surprise, 1900); }
+      else { surprise(); spawner = setInterval(surprise, 7000); }
     }
   };
 })();

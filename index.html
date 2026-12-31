@@ -87,7 +87,7 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 #count .d{display:inline-block;width:.64em;text-align:center}
 #count .s{display:inline-block;width:.32em;text-align:center;color:var(--gold)}
 #label,#clock{color:var(--ink);text-shadow:0 2px 8px #000}
-#ticker{position:absolute;z-index:3;top:12px;left:1.5vw;right:max(620px,39vw);overflow:hidden;white-space:nowrap;border-radius:99px;padding:1vh 0;font-size:4vmin;font-weight:800;background:linear-gradient(90deg,rgba(255,93,143,.75),rgba(120,80,255,.75),rgba(0,190,220,.75));background-size:200% 100%;animation:flow 6s ease-in-out infinite alternate}
+#ticker{position:absolute;z-index:3;top:12px;left:1.5vw;right:max(800px,50vw);overflow:hidden;white-space:nowrap;border-radius:99px;padding:1vh 0;font-size:4vmin;font-weight:800;background:linear-gradient(90deg,rgba(255,93,143,.75),rgba(120,80,255,.75),rgba(0,190,220,.75));background-size:200% 100%;animation:flow 6s ease-in-out infinite alternate}
 #ticker span{display:inline-block;padding-left:100%;animation:marquee 18s linear infinite;will-change:transform}
 @keyframes flow{to{background-position:100% 0}}
 @keyframes marquee{to{transform:translateX(-100%)}}
@@ -164,7 +164,7 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
   <aside id="up" hidden><h3>Vienen</h3><ol></ol></aside>
   <div id="video"><div id="yt"></div></div>
   <div id="pair"><div class="qrs"><div><div class="qr" id="guestQr"></div>Proponé y votá</div><div id="ctl" hidden><div class="qr" id="qr"></div>Control: <b id="room"></b></div></div><div id="net" class="mut">Conectando…</div></div>
-  <div id="corner"><button id="full">Pantalla completa</button><button id="muteBtn" hidden>🔊 Sonido</button><button id="micBtn">🎤 Ritmo</button><button id="showCtl">QR de control</button><button id="gear">Controles</button></div>
+  <div id="corner"><button id="full">Pantalla completa</button><button id="muteBtn" hidden>🔊 Sonido</button><button id="charBtn">🧑 Personajes: sí</button><button id="micBtn">🎤 Ritmo</button><button id="showCtl">QR de control</button><button id="gear">Controles</button></div>
   <div id="drawer" hidden></div>
   <div id="start"><h1>Cuenta regresiva 2027</h1><input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Clave" aria-label="Clave" style="max-width:260px;text-align:center;font-size:24px"><button class="main" id="startBtn">Empezar</button><p class="mut">Hace falta tocarlo una vez para que suene la música.</p></div>
 </section>
@@ -190,6 +190,7 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
   <div class="box"><div class="big" data-k="count">--:--:--</div><div class="mut" data-k="status" role="status">Conectando…</div></div>
   <button data-a="share">📤 Compartir con la familia (solo mirar)</button>
   <nav class="row tabs"><button data-go="musica">🎵 Música</button><button data-go="doce">💥 Las 00</button><button data-go="ajustes">⚙️ Ajustes</button></nav>
+  <button data-a="chars" data-k="chars" data-tab="musica">🧑 Personajes en la tele: sí</button>
   <div class="box remote" data-tab="musica">
     <div class="playing" data-k="playing">Nada sonando</div>
     <div class="pad">
@@ -237,6 +238,6 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="app.js?v=14"></script>
+<script src="app.js?v=15"></script>
 </body>
 </html>
