@@ -49,8 +49,11 @@ li span{overflow-wrap:anywhere}
 li button{min-height:40px;padding:6px 10px}
 .big{font-size:34px;font-weight:800;text-align:center;font-variant-numeric:tabular-nums}
 .nudge button{flex:1;padding:14px 4px;font-weight:700}
-.track{position:relative;height:56px;border-radius:12px;margin:30px 14px 8px;background:linear-gradient(90deg,#3b2f8f,#ff5d8f,#ffd166)}
-.track i{position:absolute;top:-6px;bottom:-6px;width:4px;margin-left:-2px;background:#fff}
+.studio{display:grid;gap:10px}
+.mini{aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden}
+.mini>*{width:100%;height:100%}
+.track{cursor:pointer;position:relative;height:56px;border-radius:12px;margin:30px 14px 8px;background:linear-gradient(90deg,#3b2f8f,#ff5d8f,#ffd166)}
+.track i{pointer-events:none;position:absolute;top:-6px;bottom:-6px;width:4px;margin-left:-2px;background:#fff}
 .track b{position:absolute;top:-30px;transform:translateX(-50%);font-size:28px}
 input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 #boomFx{position:absolute;z-index:3;left:0;right:0;bottom:3vh;text-align:center;font-size:14vmin;font-weight:800;color:var(--pink);pointer-events:none}
@@ -98,7 +101,20 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 </section>
 
 <section id="remote" hidden></section>
-<section id="voter" hidden><div class="panel"><h1>El tema de las 00</h1><input id="proposeLink" placeholder="Pegá el link de tu tema" autocomplete="off"><button class="main" id="propose">Proponer</button><p class="mut" id="proposeMsg">En YouTube Music: Compartir → Copiar vínculo.</p><p class="mut" id="voteMsg">Conectando…</p><ol id="voteList"></ol></div></section>
+<section id="voter" hidden><div class="panel"><h1>El tema de las 00</h1><input id="proposeLink" placeholder="Pegá el link de tu tema" autocomplete="off"><button class="main" id="propose">Escuchar y marcar</button><p class="mut" id="proposeMsg">En YouTube Music: Compartir → Copiar vínculo.</p><div id="guestStudio" hidden></div><button class="main" id="send" hidden>Proponer con este momento</button><p class="mut" id="voteMsg">Conectando…</p><ol id="voteList"></ol></div></section>
+
+<template id="studioTpl">
+<div class="studio">
+  <div class="mini"><div data-s="yt"></div></div>
+  <div class="track" data-s="track"><i data-s="head"></i><b data-s="boom">💥</b></div>
+  <div class="mut">Tocá la barra para saltar a cualquier parte.</div>
+  <div class="big" data-s="info" role="status"></div>
+  <div class="row"><button data-s="play">▶ / ⏸</button><button data-s="back">⏪ 5 s</button></div>
+  <button class="hot" data-s="mark">¡Acá explota!</button>
+  <div class="row nudge"><button data-n="-1">−1 s</button><button data-n="-0.1">−0,1</button><button data-n="0.1">+0,1</button><button data-n="1">+1 s</button></div>
+  <button class="main" data-s="test">Probar en este equipo</button>
+</div>
+</template>
 
 <template id="panelTpl">
 <div class="panel">
@@ -118,15 +134,8 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
     <h2>Momento de la explosión</h2>
     <div data-k="mid">En la lista, tocá “Candidata” en los temas que quieras para las 00.</div>
     <div data-k="midTools" hidden>
-      <div class="track" data-k="track"><i data-k="head"></i><b data-k="boom">💥</b></div>
-      <input type="range" data-k="drop" min="0" max="300" step="0.5" aria-label="Momento de la explosión en todo el tema">
-      <div class="big" data-k="boomTime"></div>
-      <div class="row nudge"><button data-a="nudge" data-v="-1">−1 s</button><button data-a="nudge" data-v="-0.1">−0,1</button><button data-a="nudge" data-v="0.1">+0,1</button><button data-a="nudge" data-v="1">+1 s</button></div>
-      <div class="mut">Cada toque repite la explosión. Si suena antes de la 💥, sumá; si suena después, restá.</div>
-      <div class="row"><input data-k="exact" inputmode="decimal" placeholder="Tiempo exacto, ej. 1:12,5" aria-label="Tiempo exacto"><button data-a="exact">Fijar</button></div>
-      <div class="row"><button data-a="listen">Escuchar todo</button><button data-a="back">⏪ 8 s</button></div>
-      <button class="hot" data-a="mark">¡Acá explota!</button>
-      <div class="row"><button class="main" data-a="preview">Probar la explosión</button><button data-a="rehearse">Ensayar el 00</button><button data-a="cancel">Cortar</button></div>
+      <div data-k="studio"></div>
+      <div class="row"><button class="main" data-a="preview">Probar en la tele</button><button data-a="rehearse">Ensayar el 00</button><button data-a="cancel">Cortar</button></div>
     </div>
   </div>
   <div class="box">
@@ -136,6 +145,12 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
     <div class="row"><button data-a="voteReset">Borrar votos</button></div>
   </div>
   <div class="box"><h2>Lista</h2><ol data-k="list"></ol></div>
+  <div class="box">
+    <h2>Retraso del parlante</h2>
+    <div data-k="lag"></div>
+    <div class="row"><button data-a="lag" data-v="-0.1">−0,1 s</button><button data-a="lag" data-v="0.1">+0,1 s</button></div>
+    <div class="mut">Con Bluetooth poné +0,2 y probá en la tele. Si la canción explota después de la 💥, sumá.</div>
+  </div>
   <div class="box">
     <h2>Ajuste de retraso de la tele</h2>
     <div data-k="offset"></div>
@@ -147,6 +162,6 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="app.js?v=2"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

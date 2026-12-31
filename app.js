@@ -51,15 +51,54 @@ async function titleOf(id) {
   return 'Tema ' + id;
 }
 
+/* ---------- reproductor propio para marcar la explosión ---------- */
+let ytLoading;
+function loadYT() {
+  return ytLoading ||= new Promise(res => {
+    window.onYouTubeIframeAPIReady = res;
+    const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.append(s);
+  });
+}
+function makeStudio(host, onDrop) {
+  host.replaceChildren($('#studioTpl').content.cloneNode(true));
+  const q = n => $(`[data-s="${n}"]`, host);
+  let player, ready = false, id = null, drop = 60, testing = false, timer = 0, edited = 0, pending = null;
+  const time = () => ready && player.getCurrentTime ? player.getCurrentTime() || 0 : 0;
+  const dur = () => (ready && player.getDuration ? player.getDuration() : 0) || 300;
+  function set(v) { drop = Math.max(0, Math.round(v * 10) / 10); edited = Date.now(); onDrop(drop, id); }
+  function test() { if (!ready) return; testing = true; player.loadVideoById({ videoId: id, startSeconds: Math.max(0, drop - 5) }); }
+  async function load(newId, d) {
+    if (newId === id) { if (Date.now() - edited > 3000) drop = d; return; }
+    id = newId; drop = d; testing = false; pending = newId;
+    await loadYT();
+    if (!player) {
+      player = new YT.Player(q('yt'), { width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, origin: location.origin },
+        events: { onReady: () => { ready = true; player.cueVideoById(pending); }, onError: () => { q('info').textContent = 'Este tema no se puede reproducir acá.'; } } });
+    } else if (ready) player.cueVideoById(pending);
+  }
+  q('play').onclick = () => { if (!ready) return; testing = false; player.getPlayerState() === 1 ? player.pauseVideo() : player.playVideo(); };
+  q('back').onclick = () => { if (ready) player.seekTo(Math.max(0, time() - 5), true); };
+  q('mark').onclick = () => { if (ready && time() > 0) { testing = false; set(time() - 0.15); } };
+  q('test').onclick = test;
+  q('track').onclick = e => { if (!ready) return; const r = q('track').getBoundingClientRect(); testing = false; player.seekTo((e.clientX - r.left) / r.width * dur(), true); player.playVideo(); };
+  for (const b of host.querySelectorAll('[data-n]')) b.onclick = () => { set(drop + Number(b.dataset.n)); clearTimeout(timer); timer = setTimeout(test, 700); };
+  setInterval(() => {
+    if (!host.offsetParent) return;
+    const t = time(), left = drop - t, d = dur();
+    q('head').style.left = Math.min(100, t / d * 100) + '%';
+    q('boom').style.left = Math.min(100, drop / d * 100) + '%';
+    q('info').textContent = testing && left > 0 && left <= 5 ? String(Math.ceil(left)) : testing && left <= 0 && left > -3 ? '💥' : `${fmt(t)} · 💥 ${fmt(drop)}`;
+    if (testing && left <= -6) { testing = false; player.pauseVideo(); }
+  }, 100);
+  return { load, test, get drop() { return drop; }, get id() { return id; } };
+}
+
 /* ---------- panel de control (tele y celu) ---------- */
 function buildPanel(container, send) {
   container.replaceChildren($('#panelTpl').content.cloneNode(true));
   const k = n => $(`[data-k="${n}"]`, container);
-  let lastList = '', holding = false, state = null;
-  const drop = k('drop');
-  const show = v => { k('boomTime').textContent = fmt(v); const d = state?.editDur || 300; k('boom').style.left = Math.min(100, v / d * 100) + '%'; };
-  drop.addEventListener('input', () => { holding = true; show(+drop.value); });
-  drop.addEventListener('change', () => { holding = false; send({ a: 'setdrop', v: +drop.value }); });
+  let lastList = '';
+  const studio = makeStudio(k('studio'), (v, id) => send({ a: 'setdrop', v, id }));
   container.addEventListener('click', e => {
     const b = e.target.closest('button[data-a]');
     if (!b) return;
@@ -82,16 +121,12 @@ function buildPanel(container, send) {
       k('status').textContent = (s.rehearsal ? 'ENSAYO en curso. ' : '') + (s.error || (s.started ? 'Tele lista.' : 'Tocá “Empezar” en la tele.'));
       const cur = s.list.find(x => x.id === s.current);
       k('playing').textContent = cur ? `${s.paused ? 'En pausa' : 'Suena'}: ${cur.title} (${fmt(s.pos)})` : 'Nada sonando';
-      state = s;
       const ed = s.list.find(x => x.id === s.editId), mid = s.list.find(x => x.id === s.midId);
       k('midTools').hidden = !ed;
       k('mid').textContent = ed ? `Editando: ${ed.title}. ${mid ? 'A las 00 va: ' + mid.title : ''}` : 'En la lista, tocá “Candidata” en los temas que quieras para las 00.';
-      if (ed) {
-        drop.max = s.editDur || 300;
-        if (!holding) { drop.value = s.editDrop; show(s.editDrop); }
-        k('head').style.left = (s.current === s.editId ? Math.min(100, s.pos / (s.editDur || 300) * 100) : 0) + '%';
-      }
+      if (ed && k('studio').offsetParent) studio.load(ed.id, ed.drop);
       if (!mid) k('mid').textContent += ' Todavía no hay tema elegido para las 00.';
+      k('lag').textContent = `Retraso actual: ${String(s.lag).replace('.', ',')} s`;
       const cands = s.list.filter(x => x.cand), n = tally(s);
       k('tally').textContent = cands.length < 2 ? 'Marcá al menos 2 candidatas.' : (s.voting ? 'Votación abierta. ' : '') + cands.map(x => `${x.title}: ${n[x.id] || 0}`).join(' · ');
       k('offset').textContent = `Adelanto actual: ${String(s.offset).replace('.', ',')} s`;
@@ -127,11 +162,11 @@ function runScreen() {
   $('#room').textContent = room;
   const st = {
     list: store.get('list', []), midId: store.get('midId', null), editId: store.get('editId', null), votes: store.get('votes', {}), voting: false,
-    offset: store.get('offset', 0), current: null, pos: 0, paused: false, started: false, error: ''
+    offset: store.get('offset', 0), lag: store.get('lag', 0), current: null, pos: 0, paused: false, started: false, error: ''
   };
   let player, lister, ready = false;
   let replay = 0, preview = null, target = REAL_TARGET, midFired = false, rehearsal = false, fade = false, lastFix = 0, celebrateUntil = 0;
-  const save = () => ['list', 'midId', 'editId', 'votes', 'offset'].forEach(k => store.set(k, st[k]));
+  const save = () => ['list', 'midId', 'editId', 'votes', 'offset', 'lag'].forEach(k => store.set(k, st[k]));
   const now = () => realNow() + st.offset * 1000;
   const item = id => st.list.find(x => x.id === id);
 
@@ -197,10 +232,10 @@ function runScreen() {
         }
         break;
       case 'setmid': if (item(id)) { const it = item(id); it.cand = true; it.drop ??= 60; st.midId = st.editId = id; midFired = now() >= target; } break;
-      case 'setdrop': if (item(st.editId)) item(st.editId).drop = Math.max(0, Math.round(v * 10) / 10); break;
+      case 'setdrop': if (item(id || st.editId)) item(id || st.editId).drop = Math.max(0, Math.round(v * 10) / 10); break;
       case 'listen': if (st.editId) { resetRun(); play(st.editId); } break;
       case 'preview':
-        if (item(st.editId) && st.started) { resetRun(); const d = item(st.editId).drop; play(st.editId, d - 5); preview = st.editId; }
+        if (item(st.editId) && st.started) { resetRun(); const d = item(st.editId).drop; play(st.editId, d + st.lag - 5); preview = st.editId; }
         break;
       case 'mark':
         if (st.current === st.editId && item(st.editId) && ready && !st.paused) item(st.editId).drop = Math.max(0, Math.round((player.getCurrentTime() - 0.15 - Math.min(2, Math.max(0, (realNow() - (Number(c.t) || realNow())) / 1000))) * 10) / 10);
@@ -242,13 +277,16 @@ function runScreen() {
         const known = item(id);
         if (!known && (st.list.length >= 80 || st.list.filter(x => x.by === c.who).length >= 5)) break;
         if (!known) addSong(id);
-        const it = item(id); it.cand = true; it.drop ??= 60; it.by ??= c.who;
+        const it = item(id); it.cand = true; it.by ??= c.who;
+        if (Number.isFinite(c.drop) && c.drop >= 0 && (!known || it.drop === undefined || it.by === c.who)) it.drop = Math.round(c.drop * 10) / 10;
+        it.drop ??= 60;
         break;
       }
       case 'voteReset': st.votes = {}; break;
       case 'vote':
         if (st.voting && item(id)?.cand && typeof c.who === 'string' && /^[a-z0-9]{6,12}$/.test(c.who) && (st.votes[c.who] || Object.keys(st.votes).length < 80)) st.votes[c.who] = id;
         break;
+      case 'lag': st.lag = Math.max(0, Math.min(1.5, Math.round((st.lag + v) * 10) / 10)); break;
       case 'offset': st.offset = Math.max(-5, Math.min(10, st.offset + v)); break;
     }
     save(); publish();
@@ -302,7 +340,7 @@ function runScreen() {
   }
 
   /* YouTube */
-  window.onYouTubeIframeAPIReady = () => {
+  loadYT().then(() => {
     player = new YT.Player('yt', {
       width: '100%', height: '100%',
       playerVars: { playsinline: 1, controls: 0, rel: 0, origin: location.origin },
@@ -319,8 +357,7 @@ function runScreen() {
     const hide = document.createElement('div'); hide.style.cssText = 'position:absolute;left:-9999px;width:200px;height:200px';
     hide.append(d); document.body.append(hide);
     lister = new YT.Player('lister', { width: 200, height: 200 });
-  };
-  const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.append(s);
+  });
 
   let wake;
   const keepAwake = async () => { try { wake = await navigator.wakeLock.request('screen'); } catch {} };
@@ -349,13 +386,13 @@ function runScreen() {
     const pv = item(preview), boom = $('#boomFx');
     boom.hidden = true;
     if (pv && ready) {
-      const d = pv.drop - player.getCurrentTime();
+      const d = pv.drop + st.lag - player.getCurrentTime();
       if (d > 0 && d <= 5) { boom.hidden = false; boom.textContent = Math.ceil(d); }
       else if (d <= 0 && d > -3) { boom.hidden = false; boom.textContent = '💥'; }
       else if (d <= -6) { preview = null; next(); }
     }
     if (mid && !mid.bad && st.started && ready) {
-      const startAt = target - mid.drop * 1000;
+      const startAt = target - (mid.drop + st.lag) * 1000;
       const toStart = startAt - t;
       // En el ensayo arrancamos 15 s antes del golpe, o desde el principio.
       if (!midFired && toStart > 0 && toStart < 4000 && st.current !== st.midId && !st.paused) { fade = true; player.setVolume(Math.round(100 * toStart / 4000)); }
@@ -527,11 +564,18 @@ function runVoter(room) {
   store.set('who', who);
   const client = mqtt.connect(BROKERS[Number(params.get('b'))] || BROKERS[0], { reconnectPeriod: 2000 });
   let sig = '';
+  const studio = makeStudio($('#guestStudio'), () => {});
+  const listen = (id, d) => { $('#guestStudio').hidden = false; studio.load(id, d); };
   $('#propose').onclick = () => {
     const link = parseLink($('#proposeLink').value), out = $('#proposeMsg');
     if (!link?.id) { out.textContent = 'Pegá el link de un tema (no de una playlist).'; return; }
+    listen(link.id, 60); $('#send').hidden = false;
+    out.textContent = 'Escuchalo, marcá dónde explota y después proponelo.';
+  };
+  $('#send').onclick = () => {
+    const out = $('#proposeMsg');
     if (!client.connected) { out.textContent = 'Sin conexión. Probá de nuevo.'; return; }
-    client.publish(`cr2027/${room}/cmd`, JSON.stringify({ a: 'propose', id: link.id, who }));
+    client.publish(`cr2027/${room}/cmd`, JSON.stringify({ a: 'propose', id: studio.id, drop: studio.drop, who }));
     $('#proposeLink').value = ''; out.textContent = 'Enviado. Tiene que aparecer en la lista de abajo.';
   };
   client.on('connect', () => { msg.textContent = 'Buscando la tele…'; client.subscribe(`cr2027/${room}/state`); });
@@ -539,7 +583,7 @@ function runVoter(room) {
     let s; try { s = JSON.parse(m.toString()); } catch { return; }
     const mine = s.votes[who], cands = s.list.filter(x => x.cand);
     msg.textContent = !s.voting ? 'Proponé temas. La votación está cerrada por ahora.' : mine ? 'Voto enviado. Podés cambiarlo.' : 'Tocá tu favorita.';
-    const next = JSON.stringify([cands.map(x => [x.id, x.title]), mine, s.voting]);
+    const next = JSON.stringify([cands.map(x => [x.id, x.title, x.drop]), mine, s.voting]);
     if (next === sig) return;
     sig = next;
     $('#voteList').replaceChildren(...cands.map(x => {
@@ -547,7 +591,9 @@ function runVoter(room) {
       b.textContent = (x.id === mine ? '✔ ' : '') + x.title; b.disabled = !s.voting;
       if (x.id === mine) b.className = 'main';
       b.onclick = () => client.publish(`cr2027/${room}/cmd`, JSON.stringify({ a: 'vote', id: x.id, who }));
-      li.append(b); return li;
+      const hear = document.createElement('button'); hear.textContent = '🎧 Escuchar';
+      hear.onclick = () => { $('#send').hidden = true; listen(x.id, x.drop); studio.test(); };
+      li.append(b, hear); return li;
     }));
   });
 }
