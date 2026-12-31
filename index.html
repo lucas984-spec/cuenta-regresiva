@@ -72,7 +72,7 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 #bars{margin-right:26vh;display:grid;gap:2vh}
 .bar{height:2.4vh;border-radius:8px;background:var(--pink);min-width:6px}
 .vqr{position:absolute;right:3vw;top:12vh;text-align:center}
-#voteQr{background:#fff;padding:8px;border-radius:10px;width:22vh;height:22vh}
+#voteQr{background:#fff;padding:8px;border-radius:10px;width:18vh;height:18vh}
 #voteQr img,#voteQr canvas{width:100%!important;height:100%!important}
 #voteList button{width:100%;text-align:left}
 #dancers{position:absolute;z-index:2;left:25vw;right:25vw;bottom:0;display:flex;justify-content:center;align-items:flex-end;pointer-events:none}
@@ -138,6 +138,19 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 .chips button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#241a00;font-weight:700}
 .songs .folder{position:relative;flex:none;width:36px;text-align:center}
 .songs .folder select{position:absolute;inset:0;width:100%;opacity:0;color:#000}
+#game{position:absolute;z-index:4;inset:0;text-align:center;pointer-events:none;background:rgba(11,10,31,.82)}
+#gameHead{position:absolute;left:3vw;right:3vw;top:8vh}
+#gameStep{font-size:5vmin;font-weight:800;color:var(--gold)}
+#gameName{font-size:3.4vmin;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#screen.juego #video{left:50%;bottom:auto;top:20vh;transform:translateX(-50%);width:min(66vw,96vh);z-index:4;opacity:1}
+#gameNum{position:absolute;left:0;right:0;bottom:4vh;font-size:12vh;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+#gameFoot{position:absolute;right:2vw;bottom:3vh;font-size:2.2vmin;display:grid;justify-items:center;gap:6px;max-width:22vw}
+#gameResult{position:absolute;left:15vw;right:15vw;top:24vh;max-height:56vh;overflow:hidden;font-size:3.6vmin;text-align:left}
+#gameResult li{display:block;background:var(--card)}
+#gameResult li:first-child{border-color:var(--gold);color:var(--gold);font-weight:800;font-size:5vmin}
+#screen.juego :is(#stage,#up,#ticker,#pair,#dancers,#boomFx,#fx,#front,#ring,#flash),#screen.juego .pop{display:none!important}
+#screen.juego.resultado #video{display:none}
+.like{font-size:22px}
 .songs li{display:flex;align-items:center;gap:6px;padding:4px}
 .songs li button{border:0;background:none;padding:8px;min-height:48px}
 .songs .grip{touch-action:none;cursor:grab;font-size:22px;color:var(--mut);flex:none;width:44px}
@@ -169,7 +182,12 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
     <div id="clock"></div>
   </div>
   <div id="boomFx" hidden></div>
-  <div id="board" hidden><h2>¿Qué tema suena a las 00?</h2><div id="bars"></div><div class="vqr"><div id="voteQr"></div><div>Escaneá para votar</div></div></div>
+  <div id="game" hidden>
+    <div id="gameHead"><div id="gameStep"></div><div id="gameName"></div></div>
+    <div id="gameNum"></div>
+    <ol id="gameResult" hidden></ol>
+    <div id="gameFoot"><div id="voteQr"></div><div>Votá con 👍 desde tu celu<br><b id="gameCount"></b></div></div>
+  </div>
   <aside id="up" hidden><h3>Vienen</h3><ol></ol></aside>
   <div id="video"><div id="yt"></div></div>
   <div id="pair"><div class="qrs"><div><div class="qr" id="guestQr"></div>Proponé y votá</div><div id="ctl" hidden><div class="qr" id="qr"></div>Control: <b id="room"></b></div></div><div id="net" class="mut">Conectando…</div></div>
@@ -227,9 +245,12 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
     </div>
   </div>
   <div class="box" data-tab="doce">
-    <h2>Votación de la cena</h2>
+    <h2>🎮 Juego: elegir el video</h2>
     <div data-k="tally" class="mut">Marcá al menos 2 candidatas.</div>
-    <div class="row"><button class="main" data-a="voteOpen">Abrir votación</button><button data-a="voteClose">Cerrar y usar ganadora</button></div>
+    <button class="main" data-a="gameStart" data-k="gStart">Empezar el juego en la tele</button>
+    <div class="row" data-k="gNav" hidden><button data-a="gameGo" data-v="-1">⏮ Anterior</button><button data-a="gameGo" data-v="0">🔁 Repetir</button><button data-a="gameGo" data-v="1">Siguiente ⏭</button></div>
+    <button class="hot" data-a="gameClose" data-k="gClose" hidden>Cerrar votación y mostrar ganador</button>
+    <button class="main" data-a="gameEnd" data-k="gEnd" hidden>Volver a la fiesta</button>
     <div class="row"><button data-a="voteReset">Borrar votos</button></div>
   </div>
   
@@ -250,6 +271,6 @@ input[type=range]{padding:0;height:44px;accent-color:var(--pink)}
 
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="app.js?v=19"></script>
+<script src="app.js?v=20"></script>
 </body>
 </html>
