@@ -305,7 +305,8 @@ const MARK_STEPS = [
 const GUEST_STEPS = [
   ['🎉', 'Elegimos el tema de las 00', 'Primero cada uno propone temas. Después jugamos en la tele para elegir cuál suena a las 12.'],
   ['🔗', 'Copiá el link', 'En YouTube o YouTube Music, en tu tema: Compartir → Copiar vínculo. Tiene que ser un tema, no una lista.'],
-  ['🎧', 'Pegalo', 'Pegá el link en el cuadro y tocá “Escuchar y marcar”.'],
+  ['🎵', 'Pegalo', 'Si solo querés que suene, pegá el link y tocá “Que suene en la fiesta”. Listo.'],
+  ['💥', '¿Es para las 00?', 'Entonces tocá “Proponerlo para las 00” y marcá dónde explota.'],
   ...MARK_STEPS,
   ['✅', 'Proponelo', 'Tocá “Proponer con este momento” y esperá el cartel “¡Guardado!”. Podés proponer hasta 5.'],
   ['📺', 'Después: el juego', 'Mirá la tele. Pasan los videos de a uno con una cuenta de 30 segundos; en el cero saltan los personajes.'],
@@ -579,6 +580,21 @@ function runScreen(viewRoom, plain = false) {
       case 'up': case 'down': {
         const i = st.list.findIndex(x => x.id === id), j = i + (c.a === 'up' ? -1 : 1);
         if (i >= 0 && st.list[j]) [st.list[i], st.list[j]] = [st.list[j], st.list[i]];
+        break;
+      }
+      case 'suggest': {
+        if (!id || typeof c.who !== 'string' || !/^[a-z0-9]{6,12}$/.test(c.who)) break;
+        const known = item(id);
+        if (!known && (st.list.length >= 1000 || st.list.filter(x => x.sg === c.who).length >= 20)) break;
+        if (!known) addSong(id, st.active || 'Propuestas');
+        const it = item(id); it.sg = c.who;
+        // suena pronto: justo después del tema actual y de los pedidos anteriores
+        if (it.id !== st.current) {
+          st.list.splice(st.list.indexOf(it), 1);
+          let at = st.list.findIndex(x => x.id === st.current) + 1;
+          while (at > 0 && st.list[at]?.sg) at++;
+          st.list.splice(at || st.list.length, 0, it);
+        }
         break;
       }
       case 'propose': {
@@ -1085,16 +1101,29 @@ function runVoter(room) {
     $('#savedMsg').hidden = true; listen(link.id, 60); $('#send').hidden = false;
     out.textContent = 'Escuchalo, marcá dónde explota y después proponelo.';
   };
+  $('#suggest').onclick = () => {
+    const link = parseLink($('#proposeLink').value), out = $('#proposeMsg');
+    if (!link?.id) { out.textContent = 'Pegá el link de un tema (no de una playlist).'; return; }
+    if (!client.connected) { out.textContent = 'Sin conexión. Probá de nuevo.'; return; }
+    client.publish(`cr2027/${room}/cmd`, JSON.stringify({ a: 'suggest', id: link.id, who }));
+    studio.stop(); $('#guestStudio').hidden = true; $('#send').hidden = true; $('#proposeLink').value = '';
+    out.textContent = 'En YouTube Music: Compartir → Copiar vínculo.';
+    waitFor(link.id, false);
+  };
+  function waitFor(id, forMidnight) {
+    pending = { id, forMidnight };
+    notice('⏳ Guardando…');
+    clearTimeout(wait);
+    wait = setTimeout(() => { pending = null; notice(`⚠️ No pude confirmar que se guardó. Fijate que la tele esté prendida. Cada persona puede ${forMidnight ? 'proponer hasta 5 temas para las 00' : 'pedir hasta 20 temas'}.`); }, 8000);
+  }
   $('#send').onclick = () => {
     const out = $('#proposeMsg');
     if (!client.connected) { out.textContent = 'Sin conexión. Probá de nuevo.'; return; }
     client.publish(`cr2027/${room}/cmd`, JSON.stringify({ a: 'propose', id: studio.id, drop: studio.drop, who }));
-    pending = studio.id;
+    const sent = studio.id;
     studio.stop(); $('#guestStudio').hidden = true; $('#send').hidden = true;
     $('#proposeLink').value = ''; out.textContent = 'En YouTube Music: Compartir → Copiar vínculo.';
-    notice('⏳ Guardando…');
-    clearTimeout(wait);
-    wait = setTimeout(() => { pending = null; notice('⚠️ No pude confirmar que se guardó. Fijate si está abajo. Cada persona puede proponer hasta 5 temas.'); }, 8000);
+    waitFor(sent, true);
   };
   let pending = null, wait = 0;
   function notice(text) {
@@ -1104,19 +1133,20 @@ function runVoter(room) {
   client.on('connect', () => { msg.textContent = 'Buscando la tele…'; client.subscribe(`cr2027/${room}/state`); });
   client.on('message', (_, m) => {
     let s; try { s = JSON.parse(m.toString()); } catch { return; }
-    const saved = pending && s.list.find(x => x.id === pending && x.cand);
+    const saved = pending && s.list.find(x => x.id === pending.id && (pending.forMidnight ? x.cand : x.sg));
     if (saved) {
+      const name = saved.title === 'Cargando…' ? 'Tu tema' : saved.title;
+      notice(pending.forMidnight ? `✅ ¡Guardado! ${name} ya es candidato para las 00.` : `✅ ¡Anotado! ${name} va a sonar en la fiesta. Podés pedir otro.`);
       pending = null; clearTimeout(wait);
-      notice(`✅ ¡Guardado! ${saved.title === 'Cargando…' ? 'Tu tema' : saved.title} ya está en la lista. Podés proponer otro.`);
     }
     const mine = [].concat(s.votes[who] || []), cands = s.list.filter(x => x.cand && !x.bad);
     const playing = !!s.game;
     if (playing && !wasPlaying) closeTour();
     wasPlaying = playing;
-    for (const el of [$('#proposeLink'), $('#propose'), $('#proposeMsg')]) el.hidden = playing;
+    for (const el of [$('#proposeLink'), $('#suggest'), $('#propose'), $('#proposeMsg')]) el.hidden = playing;
     if (playing) { studio.stop(); $('#guestStudio').hidden = true; $('#send').hidden = true; $('#savedMsg').hidden = true; }
     const win = s.list.find(x => x.id === s.winner);
-    msg.textContent = !playing ? 'Proponé temas. El juego para votar todavía no empezó.' : win ? `🏆 Ganó: ${win.title}` : 'Mirá la tele y tocá 👍 en los que te gusten. Podés elegir más de uno.';
+    msg.textContent = !playing ? 'Estos son los candidatos para las 00. El juego para votar todavía no empezó.' : win ? `🏆 Ganó: ${win.title}` : 'Mirá la tele y tocá 👍 en los que te gusten. Podés elegir más de uno.';
     const next = JSON.stringify([cands.map(x => [x.id, x.title, x.drop]), mine, playing, s.voting, s.gameIdx, s.winner]);
     if (next === sig) return;
     sig = next;
